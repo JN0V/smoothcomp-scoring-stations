@@ -64,16 +64,30 @@ $stateFile = Join-Path $Folder 'state.json'
 function Read-State { if (Test-Path $stateFile) { Get-Content $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json } }
 $state = Read-State
 if (-not $state) {
+    # Not TopMost: the Windows network list must be able to open above this screen.
     $wait = New-Object System.Windows.Forms.Form
-    $wait.WindowState = 'Maximized'; $wait.FormBorderStyle = 'None'; $wait.TopMost = $true
+    $wait.WindowState = 'Maximized'; $wait.FormBorderStyle = 'None'
     $wait.BackColor = [System.Drawing.Color]::DarkOrange
     $msg = New-Object System.Windows.Forms.Label
     $msg.Dock = 'Fill'; $msg.TextAlign = 'MiddleCenter'; $msg.ForeColor = 'White'
-    $msg.Font = New-Object System.Drawing.Font 'Segoe UI', 36, 'Bold'
+    $msg.Font = New-Object System.Drawing.Font 'Segoe UI', 32, 'Bold'
     $msg.Text = $T.setup_running
-    $wait.Controls.Add($msg)
-    $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 10000
-    $timer.Add_Tick({ if (Test-Path $stateFile) { $wait.Close() } })
+    $wifiButton = New-Object System.Windows.Forms.Button
+    $wifiButton.Text = $T.choose_wifi; $wifiButton.Dock = 'Bottom'; $wifiButton.Height = 110
+    $wifiButton.Font = New-Object System.Drawing.Font 'Segoe UI', 26, 'Bold'; $wifiButton.BackColor = 'White'
+    $wifiButton.Visible = $false
+    $wifiButton.Add_Click({ Start-Process 'ms-availablenetworks:' })
+    $wait.Controls.Add($msg); $wait.Controls.Add($wifiButton)
+    function Test-Online {
+        try { $c = New-Object Net.Sockets.TcpClient; $ok = $c.ConnectAsync('www.google.com', 443).Wait(3000); $c.Close(); $ok } catch { $false }
+    }
+    $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 5000
+    $timer.Add_Tick({
+        if (Test-Path $stateFile) { $wait.Close(); return }
+        $offline = -not (Test-Online)
+        $wifiButton.Visible = $offline
+        $msg.Text = if ($offline) { $T.setup_running + "`n`n" + $T.no_internet_hint } else { $T.setup_running }
+    })
     $timer.Start(); [void]$wait.ShowDialog(); $timer.Stop()
     $state = Read-State
 }

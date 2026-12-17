@@ -81,7 +81,7 @@ random administrator password on first use.
   of the federation) by default; a judge may use a personal account and signs out afterwards.
 - **Scoreboard installed per user** (electron-builder one-click installer, `/S`), checked
   against the SHA-512 published in `latest.yml`.
-- **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
+- **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. Any other network is picked at the first sign-in: while the setup waits for Internet, the orange screen offers the Windows network list (OOBE itself stays silent). A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
 - **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
   administrators only; the station account reads `public.json`.
 

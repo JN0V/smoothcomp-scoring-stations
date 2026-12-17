@@ -5,7 +5,7 @@
     "setup_running": "Setting up this station\nDo not switch the PC off",
     "ready": "Station ready",
     "problem": "Problem on station {0} — call the technical lead",
-    "try_first": "First try: check the network cable, then restart the PC.",
+    "try_first": "First try: check the network cable or the Wi-Fi, then restart the PC.",
     "no_summary": "The station setup left no summary",
     "scoreboard_missing": "Smoothcomp Scoreboard not installed",
     "steps": {
@@ -18,7 +18,9 @@
       "apps_removed": "Removal of preinstalled apps",
       "chrome_policies": "Chrome settings",
       "auto_sign_in": "Automatic sign-in"
-    }
+    },
+    "choose_wifi": "Choose a Wi-Fi network",
+    "no_internet_hint": "No Internet: plug in a network cable,\nor choose a Wi-Fi network below."
   },
   "fr": {
     "unknown_role": "Rôle inconnu : ce PC n'est pas dans la liste des postes",
@@ -26,7 +28,7 @@
     "setup_running": "Préparation du poste en cours\nNe pas éteindre le PC",
     "ready": "Poste prêt",
     "problem": "Problème sur le poste {0} — appeler le responsable technique",
-    "try_first": "Essayer d'abord : vérifier le câble réseau, puis redémarrer le PC.",
+    "try_first": "Essayer d'abord : vérifier le câble réseau ou le Wi-Fi, puis redémarrer le PC.",
     "no_summary": "La préparation du poste n'a pas laissé de bilan",
     "scoreboard_missing": "Scoreboard Smoothcomp non installé",
     "steps": {
@@ -39,6 +41,8 @@
       "apps_removed": "Retrait des applications préinstallées",
       "chrome_policies": "Réglages de Chrome",
       "auto_sign_in": "Ouverture de session automatique"
-    }
+    },
+    "choose_wifi": "Choisir un réseau Wi-Fi",
+    "no_internet_hint": "Pas d'Internet : branchez un câble réseau,\nou choisissez un réseau Wi-Fi ci-dessous."
   }
 }

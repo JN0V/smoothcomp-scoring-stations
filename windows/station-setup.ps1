@@ -29,6 +29,8 @@ function Test-Installed([string]$pattern) {
 }
 
 Write-Log '----- Station setup started -----'
+# The session screen waits for a fresh summary: remove the previous one while this run works.
+Remove-Item (Join-Path $Folder 'state.json') -Force -ErrorAction SilentlyContinue
 
 # 0. Wait for the end of the Windows welcome screens (OOBE): never reboot during setup.
 for ($i = 0; $i -lt 180; $i++) {
@@ -118,9 +120,14 @@ foreach ($net in @($Config.wifi)) {
 $wifiAdapter = [bool](Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PhysicalMediaType -match '802.11' })
 $State['wifi_adapter'] = $wifiAdapter
 
-# 5. Network: wait up to 5 minutes for Internet access
+# 5. Network: wait for Internet access.
+#    First run (automatic sign-in not set yet): 1 minute only, so the PC reboots into the station
+#    session quickly. Later runs: up to 30 minutes, while someone picks a Wi-Fi network from the
+#    session screen (session-start.ps1 offers the Windows network list).
+$firstRun = ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon').AutoAdminLogon -ne '1')
+$tries = if ($firstRun) { 6 } else { 180 }
 $online = $false
-for ($i = 0; $i -lt 30; $i++) {
+for ($i = 0; $i -lt $tries; $i++) {
     if (Test-NetConnection -ComputerName 'www.google.com' -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue) { $online = $true; break }
     Start-Sleep -Seconds 10
 }
