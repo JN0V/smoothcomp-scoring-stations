@@ -1,0 +1,146 @@
+# Runs at every sign-in (machine Run key). On the station account:
+#   - wallpaper showing the station's role in large letters;
+#   - Smoothcomp Scoreboard installed if missing (per-user install, no admin rights needed);
+#   - end-of-setup screen: green "ready", orange "setting up" or red "call the technical lead";
+#   - launches the role's tool (Scoreboard, or Chrome on the current competition page).
+# Smoothcomp sessions are kept: stations are signed in with generic accounts by default.
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$Folder = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Local = Join-Path $env:LOCALAPPDATA 'ScoringStation'
+New-Item -ItemType Directory -Path $Local -Force | Out-Null
+
+# config.json is not readable by the station account (it holds secrets): public settings come
+# from public.json, written next to it by build.py.
+$Public = Get-Content (Join-Path $Folder 'public.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$T = (Get-Content (Join-Path $Folder 'strings.json') -Raw -Encoding UTF8 | ConvertFrom-Json).($Public.language)
+$IsStation = ($env:USERNAME -eq $Public.station_account)
+
+# --- Role of this station -----------------------------------------------------------------------
+$role = Get-Content (Join-Path $Folder 'roles.csv') -Encoding UTF8 | ConvertFrom-Csv -Delimiter ';' |
+    Where-Object { $_.name -eq $env:COMPUTERNAME } | Select-Object -First 1
+$label = if ($role) { $role.label } else { $T.unknown_role }
+$launch = if ($role) { $role.launch } else { 'none' }
+
+$startUrl = $Public.default_start_url
+$eventFile = Join-Path $Folder 'event.json'
+$eventName = ''
+if (Test-Path $eventFile) {
+    $evt = Get-Content $eventFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($evt.start_url) { $startUrl = $evt.start_url }
+    if ($evt.name) { $eventName = $evt.name }
+}
+
+# --- Wallpaper ------------------------------------------------------------------------------------
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$img = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+$g = [System.Drawing.Graphics]::FromImage($img)
+$g.TextRenderingHint = 'AntiAliasGridFit'
+$g.Clear([System.Drawing.Color]::FromArgb(18, 32, 64))
+$center = New-Object System.Drawing.StringFormat
+$center.Alignment = 'Center'; $center.LineAlignment = 'Center'
+$white = [System.Drawing.Brushes]::White
+$grey = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(170, 190, 220))
+$h = $screen.Height; $w = $screen.Width
+$g.DrawString($Public.organization, (New-Object System.Drawing.Font 'Segoe UI', ($h / 30), 'Bold'), $grey,
+    (New-Object System.Drawing.RectangleF 0, ($h * 0.12), $w, ($h * 0.1)), $center)
+$g.DrawString($label, (New-Object System.Drawing.Font 'Segoe UI', ($h / 16), 'Bold'), $white,
+    (New-Object System.Drawing.RectangleF ($w * 0.05), ($h * 0.3), ($w * 0.9), ($h * 0.35)), $center)
+$g.DrawString(("{0} {1}   {2}" -f $T.station, $env:COMPUTERNAME, $eventName), (New-Object System.Drawing.Font 'Segoe UI', ($h / 36)), $grey,
+    (New-Object System.Drawing.RectangleF 0, ($h * 0.7), $w, ($h * 0.08)), $center)
+$wallpaper = Join-Path $Local 'wallpaper.png'
+$img.Save($wallpaper, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $img.Dispose()
+Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name WallpaperStyle -Value '10'
+Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name TileWallpaper -Value '0'
+Add-Type -Namespace ScoringStation -Name Desktop -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d);'
+[ScoringStation.Desktop]::SystemParametersInfo(20, 0, $wallpaper, 3) | Out-Null
+
+# No Windows notifications during competitions
+New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Force | Out-Null
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Name ToastEnabled -Value 0 -Type DWord
+
+# --- Waiting screen while the machine setup is not finished ----------------------------------------
+$stateFile = Join-Path $Folder 'state.json'
+function Read-State { if (Test-Path $stateFile) { Get-Content $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json } }
+$state = Read-State
+if (-not $state) {
+    $wait = New-Object System.Windows.Forms.Form
+    $wait.WindowState = 'Maximized'; $wait.FormBorderStyle = 'None'; $wait.TopMost = $true
+    $wait.BackColor = [System.Drawing.Color]::DarkOrange
+    $msg = New-Object System.Windows.Forms.Label
+    $msg.Dock = 'Fill'; $msg.TextAlign = 'MiddleCenter'; $msg.ForeColor = 'White'
+    $msg.Font = New-Object System.Drawing.Font 'Segoe UI', 36, 'Bold'
+    $msg.Text = $T.setup_running
+    $wait.Controls.Add($msg)
+    $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 10000
+    $timer.Add_Tick({ if (Test-Path $stateFile) { $wait.Close() } })
+    $timer.Start(); [void]$wait.ShowDialog(); $timer.Stop()
+    $state = Read-State
+}
+
+# --- Smoothcomp Scoreboard (electron-builder installer: per-user, silent with /S) -------------------
+function Find-Scoreboard {
+    Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'Smoothcomp*.exe' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike '*Uninstall*' } | Select-Object -First 1
+}
+$scoreboard = Find-Scoreboard
+$scoreboardError = ''
+if ($IsStation -and -not $scoreboard) {
+    try {
+        $ProgressPreference = 'SilentlyContinue'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $base = 'https://download.smoothcomp.com/scoreboard/win-x64/'
+        $yml = (Invoke-WebRequest "$($base)latest.yml" -UseBasicParsing).Content
+        if ($yml -is [byte[]]) { $yml = [Text.Encoding]::UTF8.GetString($yml) }
+        $file = ([regex]::Match($yml, '(?m)^path:\s*(.+)$')).Groups[1].Value.Trim()
+        $sha512 = ([regex]::Match($yml, '(?m)^sha512:\s*(.+)$')).Groups[1].Value.Trim()
+        $exe = Join-Path $Local 'scoreboard-setup.exe'
+        Invoke-WebRequest ($base + [uri]::EscapeDataString($file)) -OutFile $exe -UseBasicParsing
+        $hash = [Convert]::ToBase64String(([Security.Cryptography.SHA512]::Create()).ComputeHash([IO.File]::ReadAllBytes($exe)))
+        if ($hash -ne $sha512) { throw 'downloaded file does not match its published checksum' }
+        Start-Process $exe -ArgumentList '/S' -Wait
+        Remove-Item $exe -Force
+        $scoreboard = Find-Scoreboard
+    } catch { $scoreboardError = "$_" }
+}
+
+# --- End-of-setup screen ----------------------------------------------------------------------------
+$problems = @()
+if ($state) {
+    foreach ($s in $state.failed) { $problems += "• $($T.steps.$s) : $($state.$s.detail)" }
+} else { $problems += "• $($T.no_summary)" }
+# The Scoreboard only blocks the roles that use it.
+if ($IsStation -and -not $scoreboard -and $launch -eq 'scoreboard') { $problems += "• $($T.scoreboard_missing) $scoreboardError" }
+
+$form = New-Object System.Windows.Forms.Form
+$form.WindowState = 'Maximized'; $form.FormBorderStyle = 'None'; $form.TopMost = $true
+$text = New-Object System.Windows.Forms.Label
+$text.Dock = 'Fill'; $text.TextAlign = 'MiddleCenter'; $text.ForeColor = 'White'
+$text.Font = New-Object System.Drawing.Font 'Segoe UI', 28, 'Bold'
+$button = New-Object System.Windows.Forms.Button
+$button.Text = 'OK'; $button.Dock = 'Bottom'; $button.Height = 90
+$button.Font = New-Object System.Drawing.Font 'Segoe UI', 24; $button.BackColor = 'White'
+$button.Add_Click({ $form.Close() })
+if ($problems.Count -eq 0) {
+    $form.BackColor = [System.Drawing.Color]::ForestGreen
+    $text.Text = "$($T.ready)`n`n$label`n($env:COMPUTERNAME)"
+    $auto = New-Object System.Windows.Forms.Timer; $auto.Interval = 15000
+    $auto.Add_Tick({ $form.Close() }); $auto.Start()
+} else {
+    $form.BackColor = [System.Drawing.Color]::Firebrick
+    $text.Font = New-Object System.Drawing.Font 'Segoe UI', 22, 'Bold'
+    $text.Text = ($T.problem -f $env:COMPUTERNAME) + "`n`n" + ($problems -join "`n") + "`n`n" + $T.try_first
+}
+$form.Controls.Add($text); $form.Controls.Add($button)
+[void]$form.ShowDialog()
+
+# --- Launch the role's tool ------------------------------------------------------------------------
+if ($IsStation) {
+    switch ($launch) {
+        'scoreboard' { if ($scoreboard) { Start-Process $scoreboard.FullName } }
+        'chrome' {
+            $chrome = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"
+            if (Test-Path $chrome) { Start-Process $chrome -ArgumentList '--start-maximized', $startUrl }
+        }
+    }
+}

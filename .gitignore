@@ -1,0 +1,4 @@
+__pycache__/
+*.secrets.env
+autounattend.xml
+!windows/autounattend.template.xml

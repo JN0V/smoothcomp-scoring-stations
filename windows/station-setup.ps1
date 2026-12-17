@@ -1,0 +1,196 @@
+# Scoring station setup — runs at EVERY boot as SYSTEM, from the scheduled task
+# "Scoring station setup". Each step checks first whether it is already done:
+# re-running the script (or rebooting the PC) only does what is missing.
+# Output: <data folder>\state.json (read by the end-of-setup screen) and log.txt.
+
+$ErrorActionPreference = 'Continue'
+$Folder = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Log = Join-Path $Folder 'log.txt'
+$Config = Get-Content (Join-Path $Folder 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$State = [ordered]@{}
+$Reboot = $false
+
+function Write-Log([string]$text) {
+    Add-Content -Path $Log -Value "$(Get-Date -Format s)  $text" -Encoding UTF8
+}
+function Set-Step([string]$step, [bool]$ok, [string]$detail) {
+    $State[$step] = [ordered]@{ ok = $ok; detail = $detail }
+    Write-Log ("{0}: {1} {2}" -f $step, $(if ($ok) { 'OK' } else { 'FAILED' }), $detail)
+}
+function Get-File([string]$url, [string]$path) {
+    $ProgressPreference = 'SilentlyContinue'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing -TimeoutSec 600
+}
+function Test-Installed([string]$pattern) {
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    [bool](Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like $pattern })
+}
+
+Write-Log '----- Station setup started -----'
+
+# 0. Wait for the end of the Windows welcome screens (OOBE): never reboot during setup.
+for ($i = 0; $i -lt 180; $i++) {
+    $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State' -ErrorAction SilentlyContinue).ImageState
+    if ($image -eq 'IMAGE_STATE_COMPLETE') { break }
+    Start-Sleep -Seconds 10
+}
+
+# 1. Computer name, from the serial number and stations.csv
+$serial = (Get-CimInstance Win32_BIOS).SerialNumber.Trim()
+$name = $null
+if ($Config.forced_name) { $name = $Config.forced_name }
+else {
+    $row = Get-Content (Join-Path $Folder 'stations.csv') -Encoding UTF8 |
+        Where-Object { $_ -and -not $_.StartsWith('#') } | ConvertFrom-Csv -Delimiter ';' |
+        Where-Object { $_.serial_number -eq $serial } | Select-Object -First 1
+    if ($row) { $name = $row.name }
+}
+$known = [bool]$name
+if (-not $name) {
+    $tail = ($serial -replace '[^A-Za-z0-9]', '')
+    $name = 'PC-' + $tail.Substring([Math]::Max(0, $tail.Length - 8))
+}
+$State['serial_number'] = $serial
+$State['target_name'] = $name
+if ($env:COMPUTERNAME -ne $name) {
+    Rename-Computer -NewName $name -Force -ErrorAction SilentlyContinue
+    $Reboot = $true
+    Set-Step 'name' $known "renamed to $name (reboot needed)"
+} else {
+    Set-Step 'name' $known $(if ($known) { $name } else { "$name is not in stations.csv: unknown role" })
+}
+
+# 2. Preinstalled apps that a scoring station does not need (once, before any user signs in).
+#    Quick Assist is kept on purpose: it is the remote-help fallback.
+$marker = Join-Path $Folder 'apps-removed.ok'
+if (-not (Test-Path $marker)) {
+    $unwanted = 'Microsoft.BingNews','Microsoft.BingWeather','Microsoft.BingSearch','Microsoft.GetHelp',
+        'Microsoft.Getstarted','Microsoft.MicrosoftOfficeHub','Microsoft.MicrosoftSolitaireCollection',
+        'Microsoft.People','Microsoft.PowerAutomateDesktop','Microsoft.Todos','Microsoft.WindowsFeedbackHub',
+        'Microsoft.WindowsMaps','Microsoft.ZuneMusic','Microsoft.ZuneVideo','Clipchamp.Clipchamp',
+        'MSTeams','MicrosoftTeams','Microsoft.OutlookForWindows','Microsoft.549981C3F5F10','Microsoft.Copilot',
+        'Microsoft.YourPhone','Microsoft.Windows.DevHome','Microsoft.GamingApp','Microsoft.XboxGamingOverlay',
+        'Microsoft.Xbox.TCUI','Microsoft.XboxIdentityProvider','Microsoft.XboxSpeechToTextOverlay',
+        'MicrosoftCorporationII.MicrosoftFamily','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder'
+    Get-AppxProvisionedPackage -Online | Where-Object { $unwanted -contains $_.DisplayName } |
+        ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue | Out-Null }
+    Get-AppxPackage -AllUsers | Where-Object { $unwanted -contains $_.Name } |
+        Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
+    New-Item $marker -ItemType File -Force | Out-Null
+}
+Set-Step 'apps_removed' $true ''
+
+# 3. Power: no sleep on AC, closing the lid does nothing (head judge laptop driving an HDMI screen)
+powercfg /change standby-timeout-ac 0 | Out-Null
+powercfg /change monitor-timeout-ac 0 | Out-Null
+powercfg /change hibernate-timeout-ac 0 | Out-Null
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
+powercfg /setactive SCHEME_CURRENT | Out-Null
+Set-Step 'power' $true ''
+
+# 4. Network: wait up to 5 minutes for Internet access
+$online = $false
+for ($i = 0; $i -lt 30; $i++) {
+    if (Test-NetConnection -ComputerName 'www.google.com' -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue) { $online = $true; break }
+    Start-Sleep -Seconds 10
+}
+Set-Step 'internet' $online $(if ($online) { '' } else { 'no Internet access' })
+
+# 5. Station Wi-Fi network (if configured)
+if ($Config.wifi_ssid) {
+    $ssid = [Security.SecurityElement]::Escape($Config.wifi_ssid)
+    $key = [Security.SecurityElement]::Escape($Config.wifi_key)
+    $wlan = @"
+<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+  <name>$ssid</name>
+  <SSIDConfig><SSID><name>$ssid</name></SSID></SSIDConfig>
+  <connectionType>ESS</connectionType><connectionMode>auto</connectionMode>
+  <MSM><security>
+    <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
+    <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$key</keyMaterial></sharedKey>
+  </security></MSM>
+</WLANProfile>
+"@
+    $tmp = Join-Path $Folder 'wifi.xml'
+    Set-Content -Path $tmp -Value $wlan -Encoding UTF8
+    $out = netsh wlan add profile filename="$tmp" user=all 2>&1
+    Remove-Item $tmp -Force
+    Set-Step 'wifi' ($LASTEXITCODE -eq 0) "$($Config.wifi_ssid) $out"
+}
+
+# 6. Google Chrome (enterprise build, for all users)
+if (-not (Test-Installed 'Google Chrome*') -and $online) {
+    try {
+        $msi = Join-Path $env:TEMP 'chrome.msi'
+        Get-File 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' $msi
+        Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
+    } catch { Write-Log "Chrome: $_" }
+}
+Set-Step 'chrome' (Test-Installed 'Google Chrome*') ''
+
+# 7. Chrome policies. The browser keeps its session: by default a station is signed in to
+#    Smoothcomp with a generic account, so the session must survive a reboot.
+#    Start page: the current competition (event.json, pushed before each event) or the default page.
+$startUrl = $Config.default_start_url
+$eventFile = Join-Path $Folder 'event.json'
+if (Test-Path $eventFile) {
+    $evt = Get-Content $eventFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($evt.start_url) { $startUrl = $evt.start_url }
+}
+$pol = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+Remove-Item -Path "$pol\RestoreOnStartupURLs" -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -Path "$pol\RestoreOnStartupURLs" -Force | Out-Null
+$policies = @{
+    PasswordManagerEnabled = 0; TranslateEnabled = 0; BrowserSignin = 0; SyncDisabled = 1
+    PromotionsEnabled = 0; DefaultBrowserSettingEnabled = 0; MetricsReportingEnabled = 0
+    RestoreOnStartup = 4; AutofillAddressEnabled = 0; AutofillCreditCardEnabled = 0
+}
+foreach ($k in $policies.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $policies[$k] -Type DWord }
+Remove-ItemProperty -Path $pol -Name ForceEphemeralProfiles -ErrorAction SilentlyContinue
+Set-ItemProperty -Path "$pol\RestoreOnStartupURLs" -Name '1' -Value $startUrl -Type String
+Set-Step 'chrome_policies' $true $startUrl
+
+# 8. Action1 agent (organization-specific install link, from build.py)
+if (Test-Installed 'Action1*') {
+    Set-Step 'action1' $true ''
+} elseif (-not $Config.action1_url) {
+    Set-Step 'action1' $false 'Action1 link not configured (expected during the first tests)'
+} elseif ($online) {
+    try {
+        $msi = Join-Path $env:TEMP 'action1_agent.msi'
+        Get-File $Config.action1_url $msi
+        Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
+    } catch { Write-Log "Action1: $_" }
+    Set-Step 'action1' (Test-Installed 'Action1*') ''
+} else {
+    Set-Step 'action1' $false 'no Internet access'
+}
+
+# 9. Automatic sign-in to the station account, and the session script
+$wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+if ((Get-ItemProperty $wl).AutoAdminLogon -ne '1') { $Reboot = $true }
+Set-ItemProperty $wl -Name AutoAdminLogon -Value '1' -Type String
+Set-ItemProperty $wl -Name DefaultUserName -Value $Config.station_account -Type String
+Set-ItemProperty $wl -Name DefaultDomainName -Value '.' -Type String
+Set-ItemProperty $wl -Name DefaultPassword -Value '' -Type String
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'ScoringStation' -Type String `
+    -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
+Set-Step 'auto_sign_in' $true ''
+
+# 10. Summary for the end-of-setup screen
+$failed = @($State.Keys | Where-Object { $State[$_] -is [System.Collections.IDictionary] -and -not $State[$_].ok })
+# During the first tests, without an Action1 link, a missing agent does not block the green light.
+if (-not $Config.action1_url) { $failed = @($failed | Where-Object { $_ -ne 'action1' }) }
+$State['failed'] = $failed
+$State['ready'] = ($failed.Count -eq 0)
+$State['date'] = (Get-Date -Format s)
+$State | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $Folder 'state.json') -Encoding UTF8
+Write-Log "Summary: ready = $($State['ready'])"
+
+if ($Reboot) {
+    Write-Log 'Rebooting to apply the computer name and automatic sign-in'
+    shutdown.exe /r /t 30
+}

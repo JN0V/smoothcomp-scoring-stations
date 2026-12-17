@@ -1,0 +1,44 @@
+{
+  "en": {
+    "unknown_role": "Unknown role: this PC is not in the station list",
+    "station": "Station",
+    "setup_running": "Setting up this station\nDo not switch the PC off",
+    "ready": "Station ready",
+    "problem": "Problem on station {0} — call the technical lead",
+    "try_first": "First try: check the network cable, then restart the PC.",
+    "no_summary": "The station setup left no summary",
+    "scoreboard_missing": "Smoothcomp Scoreboard not installed",
+    "steps": {
+      "name": "Computer name",
+      "internet": "Internet access",
+      "chrome": "Google Chrome",
+      "action1": "Remote management (Action1)",
+      "wifi": "Wi-Fi network",
+      "power": "Power settings",
+      "apps_removed": "Removal of preinstalled apps",
+      "chrome_policies": "Chrome settings",
+      "auto_sign_in": "Automatic sign-in"
+    }
+  },
+  "fr": {
+    "unknown_role": "Rôle inconnu : ce PC n'est pas dans la liste des postes",
+    "station": "Poste",
+    "setup_running": "Préparation du poste en cours\nNe pas éteindre le PC",
+    "ready": "Poste prêt",
+    "problem": "Problème sur le poste {0} — appeler le responsable technique",
+    "try_first": "Essayer d'abord : vérifier le câble réseau, puis redémarrer le PC.",
+    "no_summary": "La préparation du poste n'a pas laissé de bilan",
+    "scoreboard_missing": "Scoreboard Smoothcomp non installé",
+    "steps": {
+      "name": "Nom du poste",
+      "internet": "Accès à Internet",
+      "chrome": "Google Chrome",
+      "action1": "Gestion à distance (Action1)",
+      "wifi": "Réseau Wi-Fi",
+      "power": "Réglages d'énergie",
+      "apps_removed": "Retrait des applications préinstallées",
+      "chrome_policies": "Réglages de Chrome",
+      "auto_sign_in": "Ouverture de session automatique"
+    }
+  }
+}

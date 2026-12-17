@@ -1,0 +1,95 @@
+# smoothcomp-scoring-stations
+
+Turn a pile of unknown Windows laptops into identical, labelled scoring stations for
+[Smoothcomp](https://smoothcomp.com) competitions — with a USB key and no technical skill on
+site — and keep them up to date remotely afterwards.
+
+Built for a national federation whose laptops are reinstalled and set up by volunteers who are
+not IT people, while the person who prepares everything is not on site.
+
+## How it works
+
+```
+USB key (official Windows 11 + autounattend.xml)
+  └─ Windows Setup, no questions asked: wipes disk 0, installs, creates two local accounts
+       └─ extract.ps1 (during setup): writes the station files to C:\ProgramData\<data_folder>
+            └─ station-setup.ps1 (every boot, SYSTEM): name, cleanup, power, Chrome, Wi-Fi,
+               Action1 agent, automatic sign-in, summary in state.json
+                 └─ session-start.ps1 (every sign-in): role wallpaper, Scoreboard install,
+                    green / orange / red screen, launches the role's tool
+```
+
+After that, [Action1](https://www.action1.com) (free up to 200 endpoints) is the central tool:
+inventory, Windows and app updates, remote scripts, remote desktop. `set-event.ps1` is pushed
+before each competition to open Chrome on that competition's page.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `build.py` | Builds `autounattend.xml` from the template, the scripts, a profile and the secrets |
+| `windows/autounattend.template.xml` | Answer file template |
+| `windows/extract.ps1` | Runs during Windows Setup, extracts the embedded files |
+| `windows/station-setup.ps1` | Machine setup, at every boot, idempotent |
+| `windows/session-start.ps1` | Station account sign-in |
+| `windows/set-event.ps1` | Sets the current competition (pushed with Action1) |
+| `windows/strings.json` | On-screen messages, `en` and `fr` |
+| `profiles/example/` | Example organization profile |
+| `docs/prepare-usb-key.md` | Preparing an installation key (Windows or Linux) |
+
+## Organization profile
+
+A profile is a folder, kept **outside** this repository (it is the organization's data):
+
+- `profile.json` — organization name, language of the on-screen messages, Windows UI
+  language, keyboard, time zone, Windows edition, account names, default start page;
+- `roles.csv` — `name;label;launch`: one line per station. The computer name *is* the role
+  (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…). `launch` is `scoreboard`, `chrome` or `none`;
+- `stations.csv` — `serial_number;name`: which laptop gets which name.
+
+Secrets live in `$XDG_CONFIG_HOME/smoothcomp-scoring-stations/<profile>.secrets.env`
+(administrator password, Action1 install link, Wi-Fi). `build.py` creates the file with a
+random administrator password on first use.
+
+```bash
+./build.py --profile ~/path/to/profile --forced-name SPARE-1 --edition home   # test PC
+./build.py --profile ~/path/to/profile                                         # fleet
+```
+
+## Design decisions
+
+- **Official Windows media + answer file, no disk image.** Images are tied to a hardware model
+  and age with every update; the fleet is mixed and grows. Drivers come from Windows Update.
+- **Edition chosen with Microsoft's public generic key.** Activation then comes from the
+  licence stored in the firmware, which only works if the edition matches (Home or Pro): the
+  audit tells which.
+- **BitLocker device encryption disabled.** Windows 11 24H2+ enables it on clean installs;
+  with local accounts the recovery key is easily lost and the laptop becomes unusable.
+- **Scripts are embedded in the answer file** (`<Extensions>`, a namespace Windows Setup
+  ignores) and extracted from `C:\Windows\Panther\unattend.xml` during the specialize pass.
+  One file to copy, no `$OEM$` folder, works with any key-making tool including Ventoy.
+- **Everything is idempotent and runs at every boot.** "Restart the PC" is the only fix asked
+  of a volunteer; anything missing is redone, anything done is left alone.
+- **Never reboot during OOBE**: `station-setup.ps1` waits for `IMAGE_STATE_COMPLETE`.
+- **SIDs, not group names**, in `icacls`: group names are localized. In the answer file,
+  English group names are fine — Windows Setup maps them.
+- **The computer name is the role**, fixed per laptop. Windows limits it to 15 characters
+  without spaces; the full label is on the wallpaper.
+- **Station account without password, automatic sign-in.** Physical access already means
+  access; a password stored for auto sign-in would sit in the registry in clear text.
+- **Smoothcomp sessions are kept.** Stations are signed in with generic judge accounts (staff
+  of the federation) by default; a judge may use a personal account and signs out afterwards.
+- **Scoreboard installed per user** (electron-builder one-click installer, `/S`), checked
+  against the SHA-512 published in `latest.yml`.
+- **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
+  administrators only; the station account reads `public.json`.
+
+## To verify on the first real install
+
+- [ ] key boots with Secure Boot on; setup asks nothing;
+- [ ] edition activated from the firmware licence;
+- [ ] files extracted, scheduled task created, `log.txt` readable;
+- [ ] rename, reboot, automatic sign-in;
+- [ ] green screen, role wallpaper, Chrome on the start page;
+- [ ] Scoreboard silent install;
+- [ ] preinstalled apps removed, BitLocker off.

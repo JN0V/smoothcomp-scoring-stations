@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Build the Windows answer file (autounattend.xml) for an organization's scoring stations.
+
+Combines windows/autounattend.template.xml, the station scripts, an organization profile
+(a folder holding profile.json, roles.csv and stations.csv) and the organization's secrets.
+
+Secrets are read from $XDG_CONFIG_HOME/smoothcomp-scoring-stations/<profile name>.secrets.env,
+which is created with a random administrator password on first use. The built file contains
+those secrets: it belongs on the installation USB key only, never in a shared drive or in git.
+
+Examples:
+  ./build.py --profile profiles/example --forced-name SPARE-1 --edition home
+  ./build.py --profile ~/Drive/org/stations-profile --output /media/usb/autounattend.xml
+"""
+import argparse, base64, json, os, secrets, string, sys, xml.dom.minidom
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WINDOWS = HERE / 'windows'
+CONFIG_HOME = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'smoothcomp-scoring-stations'
+CACHE_HOME = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'smoothcomp-scoring-stations'
+
+# Microsoft's public generic keys: they select the edition and activate nothing.
+EDITION_KEYS = {
+    'home': 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7',
+    'pro': 'VK7JG-NPHTM-C97JM-9MPGT-3V66T',
+}
+SCRIPTS = ['station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'strings.json']
+PROFILE_FILES = ['roles.csv', 'stations.csv']
+REQUIRED = ['organization', 'data_folder', 'language', 'windows_ui_language', 'input_locale',
+            'timezone', 'edition', 'admin_account', 'station_account', 'default_start_url']
+
+
+def read_secrets(path):
+    """Read KEY=value lines; create the file with a random admin password if it is missing."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        alphabet = string.ascii_letters + string.digits
+        password = '-'.join(''.join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4))
+        path.write_text(
+            '# Scoring stations secrets: never copy into a shared drive or into git.\n'
+            f'ADMIN_PASSWORD={password}\n'
+            '# Action1 agent install link (Action1 console > Deploy agent); empty during first tests\n'
+            'ACTION1_URL=\n'
+            '# Station Wi-Fi network; empty when testing on a cable\n'
+            'WIFI_SSID=\nWIFI_KEY=\n', encoding='utf-8')
+        path.chmod(0o600)
+        print(f'Secrets file created: {path} (random administrator password)')
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.strip() and not line.lstrip().startswith('#') and '=' in line:
+            k, v = line.split('=', 1)
+            values[k.strip()] = v.strip()
+    if not values.get('ADMIN_PASSWORD'):
+        sys.exit(f'ADMIN_PASSWORD missing in {path}')
+    return values
+
+
+def unattend_password(password):
+    """Encoding expected by Windows Setup when PlainText is false."""
+    return base64.b64encode((password + 'Password').encode('utf-16-le')).decode()
+
+
+def cdata(text):
+    if ']]>' in text:
+        sys.exit('A file contains "]]>", which cannot be embedded in the answer file.')
+    return f'<![CDATA[\n{text}]]>'
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--profile', type=Path, required=True, help='organization profile folder')
+    ap.add_argument('--edition', choices=EDITION_KEYS, help='override the profile edition (must match the PC licence)')
+    ap.add_argument('--forced-name', help='force the computer name (tests) instead of stations.csv')
+    ap.add_argument('--output', type=Path, help='default: $XDG_CACHE_HOME/smoothcomp-scoring-stations/<profile>/autounattend.xml')
+    args = ap.parse_args()
+
+    profile_dir = args.profile.expanduser().resolve()
+    profile = json.loads((profile_dir / 'profile.json').read_text(encoding='utf-8'))
+    missing = [k for k in REQUIRED if not profile.get(k)]
+    if missing:
+        sys.exit(f'profile.json is missing: {", ".join(missing)}')
+    name = profile_dir.name
+    sec = read_secrets(CONFIG_HOME / f'{name}.secrets.env')
+    edition = args.edition or profile['edition']
+    output = args.output or CACHE_HOME / name / 'autounattend.xml'
+
+    public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
+    config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
+                  action1_url=sec.get('ACTION1_URL', ''), wifi_ssid=sec.get('WIFI_SSID', ''),
+                  wifi_key=sec.get('WIFI_KEY', ''))
+
+    blocks = [f'    <Extract>{cdata((WINDOWS / "extract.ps1").read_text(encoding="utf-8"))}</Extract>']
+    for f in SCRIPTS:
+        blocks.append(f'    <File name="{f}">{cdata((WINDOWS / f).read_text(encoding="utf-8"))}</File>')
+    for f in PROFILE_FILES:
+        blocks.append(f'    <File name="{f}">{cdata((profile_dir / f).read_text(encoding="utf-8"))}</File>')
+    for fname, data in (('public.json', public), ('config.json', config)):
+        blocks.append(f'    <File name="{fname}">{cdata(json.dumps(data, ensure_ascii=False, indent=2) + chr(10))}</File>')
+
+    xml_text = (WINDOWS / 'autounattend.template.xml').read_text(encoding='utf-8')
+    for key, value in {
+        '{{UI_LANGUAGE}}': profile['windows_ui_language'],
+        '{{INPUT_LOCALE}}': profile['input_locale'],
+        '{{TIMEZONE}}': profile['timezone'],
+        '{{EDITION_KEY}}': EDITION_KEYS[edition],
+        '{{ORGANIZATION}}': profile['organization'],
+        '{{ADMIN_ACCOUNT}}': profile['admin_account'],
+        '{{STATION_ACCOUNT}}': profile['station_account'],
+        '{{ADMIN_PASSWORD_B64}}': unattend_password(sec['ADMIN_PASSWORD']),
+        '{{EMPTY_PASSWORD_B64}}': unattend_password(''),
+        '{{EXTENSIONS}}': '\n'.join(blocks),
+    }.items():
+        xml_text = xml_text.replace(key, value)
+    if '{{' in xml_text:
+        sys.exit('A {{...}} field was left unfilled.')
+    xml.dom.minidom.parseString(xml_text.encode('utf-8'))  # reject malformed XML
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(xml_text, encoding='utf-8')
+    try:
+        output.chmod(0o600)
+    except PermissionError:
+        pass  # FAT/exFAT USB keys have no permissions
+    print(f'Answer file written: {output}')
+    print(f'  profile {name} ({profile["organization"]}), Windows {profile["windows_ui_language"]} {edition}, '
+          f'name {"forced to " + args.forced_name if args.forced_name else "from stations.csv"}, '
+          f'Action1 {"configured" if config["action1_url"] else "not configured"}, '
+          f'Wi-Fi {config["wifi_ssid"] or "none"}')
+
+
+if __name__ == '__main__':
+    main()

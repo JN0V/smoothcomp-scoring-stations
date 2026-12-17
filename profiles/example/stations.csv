@@ -1,0 +1,4 @@
+serial_number;name
+# One line per PC: serial number (from the audit) ; computer name (see roles.csv).
+# A PC missing from this list is named PC-<end of serial number> and the end screen says so.
+# 5CD1234ABC;SANDA1-H

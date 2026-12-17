@@ -1,0 +1,29 @@
+# Run by Windows Setup (specialize pass, SYSTEM) from the answer file.
+# Receives the answer file, writes the station files to the data folder and schedules
+# station-setup.ps1 at every boot.
+param([xml]$Answers)
+
+$files = $Answers.unattend.Extensions.File
+$config = ($files | Where-Object { $_.name -eq 'config.json' }).InnerText | ConvertFrom-Json
+$Folder = Join-Path $env:ProgramData $config.data_folder
+New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+
+# SIDs rather than names: group names are localized ("Administrateurs" on French Windows).
+#   S-1-5-18 SYSTEM, S-1-5-32-544 Administrators, S-1-5-32-545 Users
+icacls $Folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+
+$utf8Bom = New-Object System.Text.UTF8Encoding($true)
+foreach ($f in $files) {
+    [IO.File]::WriteAllText((Join-Path $Folder $f.name), $f.InnerText.TrimStart("`r", "`n"), $utf8Bom)
+}
+# config.json holds secrets (Action1 link, Wi-Fi key): SYSTEM and administrators only.
+icacls (Join-Path $Folder 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+
+# Scheduled task: station-setup.ps1 at every boot, as SYSTEM. Safe to re-run: it only does what is missing.
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Folder\station-setup.ps1`""
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskName 'Scoring station setup' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+
+Add-Content -Path (Join-Path $Folder 'log.txt') -Value "$(Get-Date -Format s)  Station files extracted" -Encoding UTF8
