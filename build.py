@@ -42,15 +42,21 @@ def read_secrets(path):
             f'ADMIN_PASSWORD={password}\n'
             '# Action1 agent install link (Action1 console > Deploy agent); empty during first tests\n'
             'ACTION1_URL=\n'
-            '# Station Wi-Fi network; empty when testing on a cable\n'
-            'WIFI_SSID=\nWIFI_KEY=\n', encoding='utf-8')
+            '# Wi-Fi networks, one line each: WIFI=<ssid>|<key>  (venue, office, setup hotspot)\n'
+            '#WIFI=Station-Setup|change-me\n', encoding='utf-8')
         path.chmod(0o600)
         print(f'Secrets file created: {path} (random administrator password)')
-    values = {}
+    values = {'WIFI': []}
     for line in path.read_text(encoding='utf-8').splitlines():
         if line.strip() and not line.lstrip().startswith('#') and '=' in line:
             k, v = line.split('=', 1)
-            values[k.strip()] = v.strip()
+            if k.strip() == 'WIFI':
+                ssid, _, key = v.strip().partition('|')
+                if len(key) < 8:
+                    sys.exit(f'Wi-Fi "{ssid}": the key must have at least 8 characters (WIFI=<ssid>|<key>)')
+                values['WIFI'].append({'ssid': ssid, 'key': key})
+            else:
+                values[k.strip()] = v.strip()
     if not values.get('ADMIN_PASSWORD'):
         sys.exit(f'ADMIN_PASSWORD missing in {path}')
     return values
@@ -87,8 +93,7 @@ def main():
 
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
     config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
-                  action1_url=sec.get('ACTION1_URL', ''), wifi_ssid=sec.get('WIFI_SSID', ''),
-                  wifi_key=sec.get('WIFI_KEY', ''))
+                  action1_url=sec.get('ACTION1_URL', ''), wifi=sec['WIFI'])
 
     blocks = [f'    <Extract>{cdata((WINDOWS / "extract.ps1").read_text(encoding="utf-8"))}</Extract>']
     for f in SCRIPTS:
@@ -126,7 +131,7 @@ def main():
     print(f'  profile {name} ({profile["organization"]}), Windows {profile["windows_ui_language"]} {edition}, '
           f'name {"forced to " + args.forced_name if args.forced_name else "from stations.csv"}, '
           f'Action1 {"configured" if config["action1_url"] else "not configured"}, '
-          f'Wi-Fi {config["wifi_ssid"] or "none"}')
+          f'Wi-Fi {", ".join(n["ssid"] for n in config["wifi"]) or "none"}')
 
 
 if __name__ == '__main__':

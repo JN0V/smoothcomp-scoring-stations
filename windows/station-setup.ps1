@@ -90,18 +90,12 @@ powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
 powercfg /setactive SCHEME_CURRENT | Out-Null
 Set-Step 'power' $true ''
 
-# 4. Network: wait up to 5 minutes for Internet access
-$online = $false
-for ($i = 0; $i -lt 30; $i++) {
-    if (Test-NetConnection -ComputerName 'www.google.com' -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue) { $online = $true; break }
-    Start-Sleep -Seconds 10
-}
-Set-Step 'internet' $online $(if ($online) { '' } else { 'no Internet access' })
-
-# 5. Station Wi-Fi network (if configured)
-if ($Config.wifi_ssid) {
-    $ssid = [Security.SecurityElement]::Escape($Config.wifi_ssid)
-    $key = [Security.SecurityElement]::Escape($Config.wifi_key)
+# 4. Wi-Fi networks (if configured), before waiting for Internet: most stations are set up
+#    without a cable. Several networks can be listed (venue, office, a phone hotspot used for setup).
+foreach ($net in @($Config.wifi)) {
+    if (-not $net.ssid) { continue }
+    $ssid = [Security.SecurityElement]::Escape($net.ssid)
+    $key = [Security.SecurityElement]::Escape($net.key)
     $wlan = @"
 <?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
@@ -118,8 +112,19 @@ if ($Config.wifi_ssid) {
     Set-Content -Path $tmp -Value $wlan -Encoding UTF8
     $out = netsh wlan add profile filename="$tmp" user=all 2>&1
     Remove-Item $tmp -Force
-    Set-Step 'wifi' ($LASTEXITCODE -eq 0) "$($Config.wifi_ssid) $out"
+    Set-Step "wifi" ($LASTEXITCODE -eq 0) "$($net.ssid) $out"
+    netsh wlan connect name="$($net.ssid)" 2>&1 | Out-Null
 }
+$wifiAdapter = [bool](Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PhysicalMediaType -match '802.11' })
+$State['wifi_adapter'] = $wifiAdapter
+
+# 5. Network: wait up to 5 minutes for Internet access
+$online = $false
+for ($i = 0; $i -lt 30; $i++) {
+    if (Test-NetConnection -ComputerName 'www.google.com' -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue) { $online = $true; break }
+    Start-Sleep -Seconds 10
+}
+Set-Step 'internet' $online $(if ($online) { '' } elseif (-not $wifiAdapter) { 'no Internet access, and no working Wi-Fi card (driver missing?): use a network cable or a USB-Ethernet adapter' } else { 'no Internet access' })
 
 # 6. Google Chrome (enterprise build, for all users)
 if (-not (Test-Installed 'Google Chrome*') -and $online) {
