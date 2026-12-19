@@ -12,6 +12,29 @@ Add-Type -Namespace ScoringStation -Name Dpi -MemberDefinition '[DllImport("user
 $ScreenHeight = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
 # New-Item -Force on an existing registry key wipes it: only create keys that are missing.
 function Ensure-Key([string]$key) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
+# Windows opens the Start menu by itself just after sign-in, above every window. For the first
+# minute, a full-screen form takes the focus back, closing the Start menu with Escape if needed.
+Add-Type -Namespace ScoringStation -Name Focus -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, int extra);
+'@
+$SignInTime = Get-Date
+function Register-KeepFocus($form) {
+    $t = New-Object System.Windows.Forms.Timer; $t.Interval = 1000
+    $until = $SignInTime.AddSeconds(90)   # copied: a closure does not see script variables
+    $t.Add_Tick({
+        if ((Get-Date) -gt $until) { $t.Stop(); return }
+        if (-not $form.Visible -or -not $form.TopMost) { return }   # TopMost off: Wi-Fi list open
+        if ([ScoringStation.Focus]::GetForegroundWindow() -ne $form.Handle) {
+            [ScoringStation.Focus]::keybd_event(0x1B, 0, 0, 0); [ScoringStation.Focus]::keybd_event(0x1B, 0, 2, 0)
+            [ScoringStation.Focus]::SetForegroundWindow($form.Handle) | Out-Null
+            $form.Activate()
+        }
+    }.GetNewClosure())
+    $form.Add_Shown({ $t.Start() }.GetNewClosure())
+    $form.Add_FormClosed({ $t.Stop() }.GetNewClosure())
+}
 function New-Font([double]$fraction, [string]$style = 'Bold') {
     New-Object System.Drawing.Font 'Segoe UI', ([float]($ScreenHeight * $fraction)), ([System.Drawing.FontStyle]$style), ([System.Drawing.GraphicsUnit]::Pixel)
 }
@@ -120,6 +143,7 @@ if (-not $state) {
     $wifiButton.Add_Click({ $wait.TopMost = $false; Start-Process 'ms-availablenetworks:' })
     $wait.Controls.Add($msg); $wait.Controls.Add($band)
     $wait.Add_Shown({ $wait.Activate() })
+    Register-KeepFocus $wait
     function Test-Online {
         try { $c = New-Object Net.Sockets.TcpClient; $ok = $c.ConnectAsync('www.google.com', 443).Wait(3000); $c.Close(); $ok } catch { $false }
     }
@@ -154,7 +178,7 @@ if ($IsStation -and -not $scoreboard) {
     $busyText.Dock = 'Fill'; $busyText.TextAlign = 'MiddleCenter'; $busyText.ForeColor = 'White'
     $busyText.Font = New-Font 0.075
     $busyText.Text = $T.installing_scoreboard
-    $busy.Controls.Add($busyText); $busy.Show(); $busy.Activate()
+    $busy.Controls.Add($busyText); Register-KeepFocus $busy; $busy.Show(); $busy.Activate()
     [System.Windows.Forms.Application]::DoEvents()
     try {
         $ProgressPreference = 'SilentlyContinue'
@@ -215,6 +239,7 @@ if ($problems.Count -eq 0) {
     $text.Text = ($T.problem -f $env:COMPUTERNAME) + "`n`n" + ($problems -join "`n") + "`n`n" + $T.try_first
 }
 $form.Controls.Add($text); $form.Controls.Add($button)
+Register-KeepFocus $form
 [void]$form.ShowDialog()
 
 # --- Launch the role's tool ------------------------------------------------------------------------
