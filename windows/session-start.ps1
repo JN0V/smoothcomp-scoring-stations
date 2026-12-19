@@ -64,20 +64,31 @@ $stateFile = Join-Path $Folder 'state.json'
 function Read-State { if (Test-Path $stateFile) { Get-Content $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json } }
 $state = Read-State
 if (-not $state) {
-    # Not TopMost: the Windows network list must be able to open above this screen.
+    # TopMost, so that it covers the Start menu Windows opens at the first sign-in. It steps back
+    # while the Windows network list is open, and comes back on top once Internet is there.
     $wait = New-Object System.Windows.Forms.Form
-    $wait.WindowState = 'Maximized'; $wait.FormBorderStyle = 'None'
+    $wait.WindowState = 'Maximized'; $wait.FormBorderStyle = 'None'; $wait.TopMost = $true
     $wait.BackColor = [System.Drawing.Color]::DarkOrange
     $msg = New-Object System.Windows.Forms.Label
     $msg.Dock = 'Fill'; $msg.TextAlign = 'MiddleCenter'; $msg.ForeColor = 'White'
     $msg.Font = New-Object System.Drawing.Font 'Segoe UI', 32, 'Bold'
     $msg.Text = $T.setup_running
+    # A real-looking button: blue, centred, with a white frame, on an orange band.
+    $band = New-Object System.Windows.Forms.Panel
+    $band.Dock = 'Bottom'; $band.Height = 200; $band.Visible = $false
     $wifiButton = New-Object System.Windows.Forms.Button
-    $wifiButton.Text = $T.choose_wifi; $wifiButton.Dock = 'Bottom'; $wifiButton.Height = 110
-    $wifiButton.Font = New-Object System.Drawing.Font 'Segoe UI', 26, 'Bold'; $wifiButton.BackColor = 'White'
-    $wifiButton.Visible = $false
-    $wifiButton.Add_Click({ Start-Process 'ms-availablenetworks:' })
-    $wait.Controls.Add($msg); $wait.Controls.Add($wifiButton)
+    $wifiButton.Text = [char]0x25B6 + '  ' + $T.choose_wifi
+    $wifiButton.Size = New-Object System.Drawing.Size 760, 130
+    $wifiButton.Font = New-Object System.Drawing.Font 'Segoe UI', 28, 'Bold'
+    $wifiButton.FlatStyle = 'Flat'; $wifiButton.FlatAppearance.BorderSize = 6
+    $wifiButton.FlatAppearance.BorderColor = [System.Drawing.Color]::White
+    $wifiButton.BackColor = [System.Drawing.Color]::FromArgb(0, 95, 184); $wifiButton.ForeColor = 'White'
+    $wifiButton.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $band.Add_Resize({ $wifiButton.Left = [int](($band.Width - $wifiButton.Width) / 2); $wifiButton.Top = 20 })
+    $band.Controls.Add($wifiButton)
+    $wifiButton.Add_Click({ $wait.TopMost = $false; Start-Process 'ms-availablenetworks:' })
+    $wait.Controls.Add($msg); $wait.Controls.Add($band)
+    $wait.Add_Shown({ $wait.Activate() })
     function Test-Online {
         try { $c = New-Object Net.Sockets.TcpClient; $ok = $c.ConnectAsync('www.google.com', 443).Wait(3000); $c.Close(); $ok } catch { $false }
     }
@@ -85,7 +96,8 @@ if (-not $state) {
     $timer.Add_Tick({
         if (Test-Path $stateFile) { $wait.Close(); return }
         $offline = -not (Test-Online)
-        $wifiButton.Visible = $offline
+        $band.Visible = $offline
+        if (-not $offline -and -not $wait.TopMost) { $wait.TopMost = $true; $wait.Activate() }
         $msg.Text = if ($offline) { $T.setup_running + "`n`n" + $T.no_internet_hint } else { $T.setup_running }
     })
     $timer.Start(); [void]$wait.ShowDialog(); $timer.Stop()
