@@ -82,6 +82,7 @@ random administrator password on first use.
 - **Scoreboard installed per user** (electron-builder one-click installer, `/S`), checked
   against the SHA-512 published in `latest.yml`.
 - **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. Any other network is picked at the first sign-in: while the setup waits for Internet, the orange screen offers the Windows network list (OOBE itself stays silent). A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
+- **Updates through Action1, not during setup.** Setup stays short (a phone hotspot cannot take gigabytes). Windows never restarts with the station account signed in, active hours run 7:00-23:00, update notifications are hidden, and feature updates wait 180 days (Pro). Action1 installs updates at maintenance time; refreshing the Windows ISO two or three times a year keeps new installs close to current.
 - **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
   administrators only; the station account reads `public.json`.
 

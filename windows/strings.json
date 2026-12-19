@@ -17,7 +17,8 @@
       "power": "Power settings",
       "apps_removed": "Removal of preinstalled apps",
       "chrome_policies": "Chrome settings",
-      "auto_sign_in": "Automatic sign-in"
+      "auto_sign_in": "Automatic sign-in",
+      "updates": "Windows Update settings"
     },
     "choose_wifi": "Choose a Wi-Fi network",
     "no_internet_hint": "No Internet: plug in a network cable,\nor choose a Wi-Fi network below.",
@@ -41,7 +42,8 @@
       "power": "Réglages d'énergie",
       "apps_removed": "Retrait des applications préinstallées",
       "chrome_policies": "Réglages de Chrome",
-      "auto_sign_in": "Ouverture de session automatique"
+      "auto_sign_in": "Ouverture de session automatique",
+      "updates": "Réglages de Windows Update"
     },
     "choose_wifi": "Choisir un réseau Wi-Fi",
     "no_internet_hint": "Pas d'Internet : branchez un câble réseau,\nou choisissez un réseau Wi-Fi ci-dessous.",

@@ -92,6 +92,28 @@ powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
 powercfg /setactive SCHEME_CURRENT | Out-Null
 Set-Step 'power' $true ''
 
+# 3b. Windows Update: never at the wrong moment. Updates themselves are pushed by Action1, at
+#     maintenance time; Windows must not restart or nag during a competition.
+$wu = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+New-Item "$wu\AU" -Force | Out-Null
+Set-ItemProperty "$wu\AU" -Name NoAutoRebootWithLoggedOnUsers -Value 1 -Type DWord
+foreach ($v in @(
+    @('SetActiveHours', 1), @('ActiveHoursStart', 7), @('ActiveHoursEnd', 23),
+    # No update notifications on the judges' screen (2 = none, restart warnings included)
+    @('SetUpdateNotificationLevel', 1), @('UpdateNotificationLevel', 2),
+    # Yearly feature updates 6 months late, monthly fixes 7 days late (Pro: ignored by Home)
+    @('DeferFeatureUpdates', 1), @('DeferFeatureUpdatesPeriodInDays', 180),
+    @('DeferQualityUpdates', 1), @('DeferQualityUpdatesPeriodInDays', 7))) {
+    Set-ItemProperty $wu -Name $v[0] -Value $v[1] -Type DWord
+}
+# Active hours outside policies too: Windows Home reads these.
+$ux = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+New-Item $ux -Force -ErrorAction SilentlyContinue | Out-Null
+Set-ItemProperty $ux -Name ActiveHoursStart -Value 7 -Type DWord
+Set-ItemProperty $ux -Name ActiveHoursEnd -Value 23 -Type DWord
+Set-ItemProperty $ux -Name SmartActiveHoursState -Value 0 -Type DWord
+Set-Step 'updates' $true ''
+
 # 4. Wi-Fi networks (if configured), before waiting for Internet: most stations are set up
 #    without a cable. Several networks can be listed (venue, office, a phone hotspot used for setup).
 foreach ($net in @($Config.wifi)) {
