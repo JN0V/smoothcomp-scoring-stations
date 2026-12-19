@@ -26,4 +26,8 @@ $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName 'Scoring station setup' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
+# Session script registered now, so that the very first sign-in already shows the setup screen.
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'ScoringStation' -Type String `
+    -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
+
 Add-Content -Path (Join-Path $Folder 'log.txt') -Value "$(Get-Date -Format s)  Station files extracted" -Encoding UTF8

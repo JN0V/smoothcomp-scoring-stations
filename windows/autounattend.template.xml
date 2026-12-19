@@ -82,6 +82,15 @@
       <UserLocale>{{UI_LANGUAGE}}</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <!-- Sign in to the station account right after OOBE, so the orange "setting up" screen
+           shows at once instead of a silent sign-in screen. station-setup.ps1 then makes the
+           automatic sign-in permanent. -->
+      <AutoLogon>
+        <Username>{{STATION_ACCOUNT}}</Username>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Password><Value>{{EMPTY_PASSWORD_B64}}</Value><PlainText>false</PlainText></Password>
+      </AutoLogon>
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
         <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>

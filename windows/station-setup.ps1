@@ -121,10 +121,11 @@ $wifiAdapter = [bool](Get-NetAdapter -ErrorAction SilentlyContinue | Where-Objec
 $State['wifi_adapter'] = $wifiAdapter
 
 # 5. Network: wait for Internet access.
-#    First run (automatic sign-in not set yet): 1 minute only, so the PC reboots into the station
+#    First run with nobody signed in (automatic sign-in not set yet): 1 minute only, so the PC reboots into the station
 #    session quickly. Later runs: up to 30 minutes, while someone picks a Wi-Fi network from the
 #    session screen (session-start.ps1 offers the Windows network list).
-$firstRun = ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon').AutoAdminLogon -ne '1')
+$wlState = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$firstRun = ($wlState.AutoAdminLogon -ne '1' -and -not (Get-Process explorer -ErrorAction SilentlyContinue))
 $tries = if ($firstRun) { 6 } else { 180 }
 $online = $false
 for ($i = 0; $i -lt $tries; $i++) {
@@ -188,6 +189,8 @@ Set-ItemProperty $wl -Name AutoAdminLogon -Value '1' -Type String
 Set-ItemProperty $wl -Name DefaultUserName -Value $Config.station_account -Type String
 Set-ItemProperty $wl -Name DefaultDomainName -Value '.' -Type String
 Set-ItemProperty $wl -Name DefaultPassword -Value '' -Type String
+# The answer file signs in once (AutoLogonCount); remove the count to make it permanent.
+Remove-ItemProperty $wl -Name AutoLogonCount -ErrorAction SilentlyContinue
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'ScoringStation' -Type String `
     -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
 Set-Step 'auto_sign_in' $true ''
