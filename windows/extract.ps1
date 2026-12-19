@@ -37,7 +37,7 @@ Register-ScheduledTask -TaskName 'Scoring station setup' -Action $action -Trigge
 
 # Session script registered now, so that the very first sign-in already shows the setup screen.
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'ScoringStation' -Type String `
-    -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
+    -Value "conhost.exe --headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
 
 Add-Content -Path (Join-Path $Folder 'log.txt') -Value "$(Get-Date -Format s)  Station files extracted" -Encoding UTF8
 Stop-Transcript | Out-Null

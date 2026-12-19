@@ -9,6 +9,8 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $Folder = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Local = Join-Path $env:LOCALAPPDATA 'ScoringStation'
 New-Item -ItemType Directory -Path $Local -Force | Out-Null
+# The window is hidden: keep everything it would have shown (errors included).
+Start-Transcript -Path (Join-Path $Local 'session.log') -Force | Out-Null
 
 # config.json is not readable by the station account (it holds secrets): public settings come
 # from public.json, written next to it by build.py.
@@ -111,7 +113,20 @@ function Find-Scoreboard {
 }
 $scoreboard = Find-Scoreboard
 $scoreboardError = ''
+# Keeps a screen responding while something long runs (otherwise Windows greys it: "not responding").
+function Wait-Pumping([scriptblock]$done) {
+    while (-not (& $done)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 200 }
+}
 if ($IsStation -and -not $scoreboard) {
+    $busy = New-Object System.Windows.Forms.Form
+    $busy.WindowState = 'Maximized'; $busy.FormBorderStyle = 'None'; $busy.TopMost = $true
+    $busy.BackColor = [System.Drawing.Color]::DarkOrange
+    $busyText = New-Object System.Windows.Forms.Label
+    $busyText.Dock = 'Fill'; $busyText.TextAlign = 'MiddleCenter'; $busyText.ForeColor = 'White'
+    $busyText.Font = New-Object System.Drawing.Font 'Segoe UI', 32, 'Bold'
+    $busyText.Text = $T.installing_scoreboard
+    $busy.Controls.Add($busyText); $busy.Show(); $busy.Activate()
+    [System.Windows.Forms.Application]::DoEvents()
     try {
         $ProgressPreference = 'SilentlyContinue'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -121,13 +136,18 @@ if ($IsStation -and -not $scoreboard) {
         $file = ([regex]::Match($yml, '(?m)^path:\s*(.+)$')).Groups[1].Value.Trim()
         $sha512 = ([regex]::Match($yml, '(?m)^sha512:\s*(.+)$')).Groups[1].Value.Trim()
         $exe = Join-Path $Local 'scoreboard-setup.exe'
-        Invoke-WebRequest ($base + [uri]::EscapeDataString($file)) -OutFile $exe -UseBasicParsing
+        $web = New-Object Net.WebClient
+        $download = $web.DownloadFileTaskAsync($base + [uri]::EscapeDataString($file), $exe)
+        Wait-Pumping { $download.IsCompleted }
+        if ($download.IsFaulted) { throw $download.Exception.InnerException }
         $hash = [Convert]::ToBase64String(([Security.Cryptography.SHA512]::Create()).ComputeHash([IO.File]::ReadAllBytes($exe)))
         if ($hash -ne $sha512) { throw 'downloaded file does not match its published checksum' }
-        Start-Process $exe -ArgumentList '/S' -Wait
+        $setup = Start-Process $exe -ArgumentList '/S' -PassThru
+        Wait-Pumping { $setup.HasExited }
         Remove-Item $exe -Force
         $scoreboard = Find-Scoreboard
     } catch { $scoreboardError = "$_" }
+    $busy.Close()
 }
 
 # --- End-of-setup screen ----------------------------------------------------------------------------
@@ -170,3 +190,4 @@ if ($IsStation) {
         }
     }
 }
+Stop-Transcript | Out-Null

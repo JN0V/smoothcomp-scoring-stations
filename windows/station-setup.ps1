@@ -199,7 +199,7 @@ Set-ItemProperty $wl -Name DefaultPassword -Value '' -Type String
 # The answer file signs in once (AutoLogonCount); remove the count to make it permanent.
 Remove-ItemProperty $wl -Name AutoLogonCount -ErrorAction SilentlyContinue
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'ScoringStation' -Type String `
-    -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
+    -Value "conhost.exe --headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
 Set-Step 'auto_sign_in' $true ''
 
 # 10. Summary for the end-of-setup screen
