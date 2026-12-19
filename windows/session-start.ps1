@@ -151,6 +151,7 @@ if (-not $state) {
     $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 5000
     $timer.Add_Tick({
         if (Test-Path $stateFile) { $wait.Close(); return }
+        if (Test-Path (Join-Path $Folder 'rebooting.flag')) { $band.Visible = $false; $msg.Text = $T.rebooting; return }
         $offline = -not (Test-Online)
         $band.Visible = $offline
         if (-not $offline -and -not $wait.TopMost) { $wait.TopMost = $true; $wait.Activate() }

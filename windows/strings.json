@@ -22,7 +22,8 @@
     },
     "choose_wifi": "Choose a Wi-Fi network",
     "no_internet_hint": "No Internet: plug in a network cable,\nor choose a Wi-Fi network below.",
-    "installing_scoreboard": "Installing Smoothcomp Scoreboard\nDo not switch the PC off"
+    "installing_scoreboard": "Installing Smoothcomp Scoreboard\nDo not switch the PC off",
+    "rebooting": "The PC restarts in a few seconds\nSetup goes on by itself afterwards"
   },
   "fr": {
     "unknown_role": "Rôle inconnu : ce PC n'est pas dans la liste des postes",
@@ -47,6 +48,7 @@
     },
     "choose_wifi": "Choisir un réseau Wi-Fi",
     "no_internet_hint": "Pas d'Internet : branchez un câble réseau,\nou choisissez un réseau Wi-Fi ci-dessous.",
-    "installing_scoreboard": "Installation de Smoothcomp Scoreboard\nNe pas éteindre le PC"
+    "installing_scoreboard": "Installation de Smoothcomp Scoreboard\nNe pas éteindre le PC",
+    "rebooting": "Le PC va redémarrer dans quelques secondes\nLa préparation continue ensuite toute seule"
   }
 }

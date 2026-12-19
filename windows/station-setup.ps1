@@ -33,6 +33,7 @@ function Test-Installed([string]$pattern) {
 Write-Log '----- Station setup started -----'
 # The session screen waits for a fresh summary: remove the previous one while this run works.
 Remove-Item (Join-Path $Folder 'state.json') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $Folder 'rebooting.flag') -Force -ErrorAction SilentlyContinue
 
 # 0. Wait for the end of the Windows welcome screens (OOBE): never reboot during setup.
 for ($i = 0; $i -lt 180; $i++) {
@@ -311,10 +312,12 @@ if (-not $Config.action1_url) { $failed = @($failed | Where-Object { $_ -ne 'act
 $State['failed'] = $failed
 $State['ready'] = ($failed.Count -eq 0)
 $State['date'] = (Get-Date -Format s)
-$State | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $Folder 'state.json') -Encoding UTF8
-Write-Log "Summary: ready = $($State['ready'])"
-
 if ($Reboot) {
+    # No summary yet: the setup goes on after the reboot. The orange screen announces the reboot.
     Write-Log 'Rebooting to apply the computer name and automatic sign-in'
+    New-Item (Join-Path $Folder 'rebooting.flag') -ItemType File -Force | Out-Null
     shutdown.exe /r /t 30
+} else {
+    $State | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $Folder 'state.json') -Encoding UTF8
+    Write-Log "Summary: ready = $($State['ready'])"
 }
