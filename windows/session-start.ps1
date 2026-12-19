@@ -57,6 +57,26 @@ Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name TileWallpaper -Value '0'
 Add-Type -Namespace ScoringStation -Name Desktop -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d);'
 [ScoringStation.Desktop]::SystemParametersInfo(20, 0, $wallpaper, 3) | Out-Null
 
+# Clean taskbar on the station account: no pinned apps (Edge, Store...), no search box, no task view.
+# Chrome and the Scoreboard are on the desktop. Done once: later sign-ins find nothing to clear.
+if ($IsStation) {
+    $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    Set-ItemProperty $adv -Name ShowTaskViewButton -Value 0 -Type DWord
+    Set-ItemProperty $adv -Name TaskbarMn -Value 0 -Type DWord -ErrorAction SilentlyContinue
+    New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -Name SearchboxTaskbarMode -Value 0 -Type DWord
+    $pinned = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+    $taskband = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband'
+    $marker = Join-Path $Local 'taskbar-cleared.ok'
+    if (-not (Test-Path $marker)) {
+        Get-ChildItem $pinned -Filter *.lnk -ErrorAction SilentlyContinue | Remove-Item -Force
+        Remove-Item $taskband -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item $marker -ItemType File -Force | Out-Null
+        Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue   # Windows restarts it at once
+        Start-Sleep -Seconds 3
+    }
+}
+
 # No Windows notifications during competitions
 New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Name ToastEnabled -Value 0 -Type DWord

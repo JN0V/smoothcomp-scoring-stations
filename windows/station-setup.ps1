@@ -168,7 +168,47 @@ $policies = @{
     PromotionsEnabled = 0; DefaultBrowserSettingEnabled = 0; MetricsReportingEnabled = 0
     RestoreOnStartup = 4; AutofillAddressEnabled = 0; AutofillCreditCardEnabled = 0
 }
+$policies += @{
+    # A preset search engine skips the "choose your search engine" screen.
+    DefaultSearchProviderEnabled = 1; PrivacySandboxPromptEnabled = 0
+    ShowHomeButton = 1; HomepageIsNewTabPage = 0; BookmarkBarEnabled = 1
+}
 foreach ($k in $policies.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $policies[$k] -Type DWord }
+$strings = @{
+    DefaultSearchProviderName = 'Google'
+    DefaultSearchProviderSearchURL = 'https://www.google.com/search?q={searchTerms}'
+    HomepageLocation = $startUrl
+    # Bookmarks bar: Smoothcomp, and the current competition page when one is set.
+    ManagedBookmarks = (@(@{ toplevel_name = 'Smoothcomp' }; @{ name = 'Smoothcomp'; url = $Config.default_start_url }) +
+        @(if ($startUrl -ne $Config.default_start_url) { @{ name = $(if ($evt.name) { $evt.name } else { 'Competition' }); url = $startUrl } }) |
+        ConvertTo-Json -Compress)
+}
+foreach ($k in $strings.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $strings[$k] -Type String }
+
+# Chrome as the default browser, for every account (applied at sign-in).
+$assoc = Join-Path $Folder 'default-apps.xml'
+@'
+<?xml version="1.0" encoding="UTF-8"?>
+<DefaultAssociations>
+  <Association Identifier=".htm" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier=".html" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier=".pdf" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier="http" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier="https" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+</DefaultAssociations>
+'@ | Set-Content -Path $assoc -Encoding UTF8
+New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Force | Out-Null
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name DefaultAssociationsConfiguration -Value $assoc -Type String
+
+# Taskbar: no widgets, no Copilot, no Store pin (the station account's pins are cleared at sign-in).
+foreach ($p in @(
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests', 0),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer', 'NoPinningStoreToTaskbar', 1),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Chat', 'ChatIcon', 3))) {
+    New-Item $p[0] -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $p[0] -Name $p[1] -Value $p[2] -Type DWord
+}
 Remove-ItemProperty -Path $pol -Name ForceEphemeralProfiles -ErrorAction SilentlyContinue
 Set-ItemProperty -Path "$pol\RestoreOnStartupURLs" -Name '1' -Value $startUrl -Type String
 Set-Step 'chrome_policies' $true $startUrl
