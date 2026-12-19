@@ -289,19 +289,28 @@ Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name DefaultAssociationsConfiguration -Value $assoc -Type String
 Set-Step 'browser_settings' $true $startUrl
 
-# Edge: uninstalled (allowed on PCs set up for the European Economic Area). WebView2, which Windows
-# and some apps use to show web pages, is a separate component and stays.
+# Edge: uninstalled. Edge's setup only allows it on PCs of the European Economic Area, and an
+# unattended install leaves the device region unset (United States): set it to France (GeoID 84),
+# and add the empty legacy Edge file that setup.exe expects before it agrees to uninstall.
+# WebView2, which Windows and some apps use to show web pages, is a separate component and stays.
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\DeviceRegion' -Name DeviceRegion -Value 84 -Type DWord -ErrorAction SilentlyContinue
 $edgeSetup = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\*\Installer\setup.exe" -ErrorAction SilentlyContinue |
     Select-Object -First 1
 if ($edgeSetup) {
-    $p = Start-Process $edgeSetup.FullName -ArgumentList '--uninstall --system-level --force-uninstall' -Wait -PassThru
+    $legacy = "$env:SystemRoot\SystemApps\Microsoft.MicrosoftEdge_8wekyb3d8bbwe"
+    New-Item -ItemType Directory -Path $legacy -Force | Out-Null
+    if (-not (Test-Path "$legacy\MicrosoftEdge.exe")) { New-Item -ItemType File -Path "$legacy\MicrosoftEdge.exe" | Out-Null }
+    $p = Start-Process $edgeSetup.FullName -ArgumentList '--uninstall --system-level --force-uninstall --delete-profile' -Wait -PassThru
     Write-Log "Edge uninstall: exit code $($p.ExitCode)"
 }
 Remove-Item (Join-Path $env:PUBLIC 'Desktop\Microsoft Edge.lnk') -Force -ErrorAction SilentlyContinue
+Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Microsoft Edge.lnk" -Force -ErrorAction SilentlyContinue
 $edgeUpdate = 'HKLM:\SOFTWARE\Policies\Microsoft\EdgeUpdate'
 Ensure-Key $edgeUpdate
 Set-ItemProperty $edgeUpdate -Name CreateDesktopShortcutDefault -Value 0 -Type DWord
 Set-ItemProperty $edgeUpdate -Name 'CreateDesktopShortcut{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -Value 0 -Type DWord
+# Edge Update must not put Edge back.
+Set-ItemProperty $edgeUpdate -Name 'Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -Value 0 -Type DWord
 
 # Taskbar: no widgets, no Copilot, no Store pin (the station account's pins are cleared at sign-in).
 foreach ($p in @(
