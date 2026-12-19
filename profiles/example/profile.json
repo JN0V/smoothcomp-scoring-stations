@@ -5,7 +5,7 @@
   "windows_ui_language": "en-US",
   "input_locale": "0409:00000409",
   "timezone": "W. Europe Standard Time",
-  "edition": "pro",
+  "edition": "auto",
   "admin_account": "station-admin",
   "station_account": "station",
   "default_start_url": "https://smoothcomp.com/en/login"

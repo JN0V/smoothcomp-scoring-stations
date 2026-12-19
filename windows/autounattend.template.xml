@@ -39,8 +39,9 @@
         </OSImage>
       </ImageInstall>
       <UserData>
-        <!-- Microsoft's public generic key: selects the edition, activates nothing.
-             Activation comes from the licence stored in the firmware (same edition required). -->
+        <!-- Blank (edition "auto"): Setup installs the edition of the licence stored in the firmware.
+             Otherwise Microsoft's public generic key: it selects the edition, activates nothing, and
+             activation comes from the firmware licence, which must be of the same edition. -->
         <ProductKey><Key>{{EDITION_KEY}}</Key><WillShowUI>OnError</WillShowUI></ProductKey>
         <AcceptEula>true</AcceptEula>
       </UserData>

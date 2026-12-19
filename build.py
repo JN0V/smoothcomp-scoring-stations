@@ -21,7 +21,10 @@ CONFIG_HOME = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) /
 CACHE_HOME = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'smoothcomp-scoring-stations'
 
 # Microsoft's public generic keys: they select the edition and activate nothing.
+# 'auto' leaves the key blank: Setup then installs the edition of the licence stored in the firmware
+# (OEM laptops), which also activates. A PC without such a licence asks for the edition.
 EDITION_KEYS = {
+    'auto': '',
     'home': 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7',
     'pro': 'VK7JG-NPHTM-C97JM-9MPGT-3V66T',
 }
@@ -78,7 +81,7 @@ def cdata(text):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--profile', type=Path, required=True, help='organization profile folder')
-    ap.add_argument('--edition', choices=EDITION_KEYS, help='override the profile edition (must match the PC licence)')
+    ap.add_argument('--edition', choices=EDITION_KEYS, help='override the profile edition: auto (firmware licence, recommended), home or pro')
     ap.add_argument('--forced-name', help='force the computer name (tests) instead of stations.csv')
     ap.add_argument('--output', type=Path, help='default: $XDG_CACHE_HOME/smoothcomp-scoring-stations/<profile>/autounattend.xml')
     args = ap.parse_args()

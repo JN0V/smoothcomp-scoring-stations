@@ -61,7 +61,7 @@ Secrets live in `$XDG_CONFIG_HOME/smoothcomp-scoring-stations/<profile>.secrets.
 random administrator password on first use.
 
 ```bash
-./build.py --profile ~/path/to/profile --forced-name SPARE-1 --edition home   # test PC
+./build.py --profile ~/path/to/profile --forced-name SPARE-1                  # test PC
 ./build.py --profile ~/path/to/profile                                         # fleet
 ```
 
@@ -69,9 +69,10 @@ random administrator password on first use.
 
 - **Official Windows media + answer file, no disk image.** Images are tied to a hardware model
   and age with every update; the fleet is mixed and grows. Drivers come from Windows Update.
-- **Edition chosen with Microsoft's public generic key.** Activation then comes from the
-  licence stored in the firmware, which only works if the edition matches (Home or Pro): the
-  audit tells which.
+- **Edition from the firmware licence (`auto`).** With a blank product key, Setup installs the
+  edition of the licence stored in the laptop's firmware, Home or Pro, and activation follows: a
+  mixed fleet needs no audit. `home` or `pro` force the edition with Microsoft's public generic
+  key; activation then only works if it matches the firmware licence.
 - **BitLocker device encryption disabled.** Windows 11 24H2+ enables it on clean installs;
   with local accounts the recovery key is easily lost and the laptop becomes unusable.
 - **Scripts are embedded in the answer file** (`<Extensions>`, a namespace Windows Setup
