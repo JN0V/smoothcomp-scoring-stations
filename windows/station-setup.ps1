@@ -85,7 +85,12 @@ if (-not (Test-Path $marker)) {
         'MSTeams','MicrosoftTeams','Microsoft.OutlookForWindows','Microsoft.549981C3F5F10','Microsoft.Copilot',
         'Microsoft.YourPhone','Microsoft.Windows.DevHome','Microsoft.GamingApp','Microsoft.XboxGamingOverlay',
         'Microsoft.Xbox.TCUI','Microsoft.XboxIdentityProvider','Microsoft.XboxSpeechToTextOverlay',
-        'MicrosoftCorporationII.MicrosoftFamily','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder'
+        'MicrosoftCorporationII.MicrosoftFamily','Microsoft.MicrosoftStickyNotes','Microsoft.WindowsSoundRecorder',
+        'Microsoft.WindowsAlarms','Microsoft.WindowsCamera','microsoft.windowscommunicationsapps','Microsoft.MicrosoftJournal',
+        'Microsoft.MixedReality.Portal','Microsoft.SkypeApp','Microsoft.Office.OneNote','Microsoft.Wallet',
+        'Microsoft.XboxGameOverlay','Microsoft.Edge.GameAssist','Microsoft.StartExperiencesApp','MicrosoftWindows.CrossDevice',
+        'Microsoft.MicrosoftPCManager','Microsoft.BingTranslator','Microsoft.WindowsMaps','Microsoft.Windows.Ai.Copilot.Provider'
+    # Kept on purpose: Quick Assist (remote help), Notepad, Calculator, Paint, Photos, Snipping Tool, Store.
     Get-AppxProvisionedPackage -Online | Where-Object { $unwanted -contains $_.DisplayName } |
         ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue | Out-Null }
     Get-AppxPackage -AllUsers | Where-Object { $unwanted -contains $_.Name } |
@@ -93,6 +98,28 @@ if (-not (Test-Path $marker)) {
     New-Item $marker -ItemType File -Force | Out-Null
 }
 Set-Step 'apps_removed' $true ''
+
+# OneDrive: not used on a scoring station (and nags "not set up"). Uninstalled for the machine,
+# blocked by policy, and kept from installing itself for new accounts. Each account's own copy is
+# removed by session-start.ps1.
+Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force
+foreach ($setup in @("$env:SystemRoot\System32\OneDriveSetup.exe", "$env:SystemRoot\SysWOW64\OneDriveSetup.exe") +
+        @(Get-ChildItem "${env:ProgramFiles}\Microsoft OneDrive\*\OneDriveSetup.exe", "${env:ProgramFiles(x86)}\Microsoft OneDrive\*\OneDriveSetup.exe" -ErrorAction SilentlyContinue | ForEach-Object FullName)) {
+    if (Test-Path $setup) { Start-Process $setup -ArgumentList '/uninstall', '/allusers' -Wait -ErrorAction SilentlyContinue }
+}
+Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive' -Name DisableFileSyncNGSC -Value 1 -Type DWord
+reg.exe load 'HKU\ScoringDefault' "$env:SystemDrive\Users\Default\NTUSER.DAT" 2>&1 | Out-Null
+reg.exe delete 'HKU\ScoringDefault\Software\Microsoft\Windows\CurrentVersion\Run' /v OneDriveSetup /f 2>&1 | Out-Null
+[gc]::Collect()
+reg.exe unload 'HKU\ScoringDefault' 2>&1 | Out-Null
+# No Microsoft "suggestions": consumer apps installed by themselves, tips, Start recommendations.
+Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
+foreach ($v in 'DisableWindowsConsumerFeatures', 'DisableSoftLanding', 'DisableCloudOptimizedContent', 'DisableConsumerAccountStateContent') {
+    Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent' -Name $v -Value 1 -Type DWord
+}
+Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer' -Name HideRecommendedSection -Value 1 -Type DWord
 
 # 3. Power: no sleep on AC, closing the lid does nothing (head judge laptop driving an HDMI screen)
 powercfg /change standby-timeout-ac 0 | Out-Null

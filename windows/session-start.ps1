@@ -121,6 +121,30 @@ if ($IsStation) {
     }
 }
 
+# This account's own OneDrive copy (installed at first sign-in), then Microsoft's suggestions,
+# tips and "finish setting up your device" screens.
+if ($IsStation) {
+    Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force
+    $userOneDrive = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\OneDrive') -Recurse -Filter OneDriveSetup.exe -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($userOneDrive) { Start-Process $userOneDrive.FullName -ArgumentList '/uninstall' -Wait }
+    Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name OneDrive, OneDriveSetup -ErrorAction SilentlyContinue
+    $cdm = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    Ensure-Key $cdm
+    foreach ($v in 'SilentInstalledAppsEnabled', 'SystemPaneSuggestionsEnabled', 'SoftLandingEnabled', 'SubscribedContentEnabled',
+            'SubscribedContent-310093Enabled', 'SubscribedContent-338388Enabled', 'SubscribedContent-338389Enabled',
+            'SubscribedContent-338393Enabled', 'SubscribedContent-353694Enabled', 'SubscribedContent-353696Enabled',
+            'RotatingLockScreenOverlayEnabled', 'OemPreInstalledAppsEnabled', 'PreInstalledAppsEnabled') {
+        Set-ItemProperty $cdm -Name $v -Value 0 -Type DWord
+    }
+    Ensure-Key 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement' -Name ScoobeSystemSettingEnabled -Value 0 -Type DWord
+    $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    Set-ItemProperty $advanced -Name Start_IrisRecommendations -Value 0 -Type DWord
+    Set-ItemProperty $advanced -Name Start_TrackDocs -Value 0 -Type DWord
+    Set-ItemProperty $advanced -Name Start_AccountNotifications -Value 0 -Type DWord
+}
+
 # No Windows notifications during competitions
 Ensure-Key 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Name ToastEnabled -Value 0 -Type DWord
