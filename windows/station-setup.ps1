@@ -235,6 +235,13 @@ if (Test-Path $chromeDir) {
     }
 }
 
+# No Edge icon on the desktop, now or after an Edge update ({56EB18F8...} is Edge's stable channel).
+Remove-Item (Join-Path $env:PUBLIC 'Desktop\Microsoft Edge.lnk') -Force -ErrorAction SilentlyContinue
+$edgeUpdate = 'HKLM:\SOFTWARE\Policies\Microsoft\EdgeUpdate'
+Ensure-Key $edgeUpdate
+Set-ItemProperty $edgeUpdate -Name CreateDesktopShortcutDefault -Value 0 -Type DWord
+Set-ItemProperty $edgeUpdate -Name 'CreateDesktopShortcut{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -Value 0 -Type DWord
+
 # Chrome as the default browser, for every account (applied at sign-in).
 $assoc = Join-Path $Folder 'default-apps.xml'
 @'
