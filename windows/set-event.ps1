@@ -2,7 +2,7 @@
 # (or run as administrator) before each event.
 #   set-event.ps1 -Name "Open de Beauvais 2027" -StartUrl "https://smoothcomp.com/fr/event/12345"
 #   set-event.ps1 -Clear        # back to the default start page
-# Chrome then opens this page at every start, and the wallpaper shows the event name.
+# Firefox then opens this page at every start, and the wallpaper shows the event name.
 param(
     [string]$Name = '',
     [string]$StartUrl = '',
@@ -23,6 +23,6 @@ if ($Clear) {
     [ordered]@{ name = $Name; start_url = $StartUrl; set_on = (Get-Date -Format s) } |
         ConvertTo-Json | Set-Content -Path $eventFile -Encoding UTF8
 }
-# Apply the Chrome start page now, without waiting for the next boot.
+# Apply the browser start page now, without waiting for the next boot.
 Start-ScheduledTask -TaskName 'Scoring station setup'
 Write-Output "Event set on $env:COMPUTERNAME : $(if ($Clear) { 'cleared' } else { "$Name -> $StartUrl" })"

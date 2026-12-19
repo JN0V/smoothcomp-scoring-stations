@@ -13,7 +13,7 @@ not IT people, while the person who prepares everything is not on site.
 USB key (official Windows 11 + autounattend.xml)
   └─ Windows Setup, no questions asked: wipes disk 0, installs, creates two local accounts
        └─ extract.ps1 (during setup): writes the station files to C:\ProgramData\<data_folder>
-            └─ station-setup.ps1 (every boot, SYSTEM): name, cleanup, power, Chrome, Wi-Fi,
+            └─ station-setup.ps1 (every boot, SYSTEM): name, cleanup, power, Firefox, Wi-Fi,
                Action1 agent, automatic sign-in, summary in state.json
                  └─ session-start.ps1 (every sign-in): role wallpaper, Scoreboard install,
                     green / orange / red screen, launches the role's tool
@@ -21,7 +21,7 @@ USB key (official Windows 11 + autounattend.xml)
 
 After that, [Action1](https://www.action1.com) (free up to 200 endpoints) is the central tool:
 inventory, Windows and app updates, remote scripts, remote desktop. `set-event.ps1` is pushed
-before each competition to open Chrome on that competition's page.
+before each competition to open Firefox on that competition's page.
 
 ## Layout
 
@@ -43,9 +43,16 @@ A profile is a folder, kept **outside** this repository (it is the organization'
 
 - `profile.json` — organization name, language of the on-screen messages, Windows UI
   language, keyboard, time zone, Windows edition, account names, default start page;
-- `roles.csv` — `name;label;launch`: one line per station. The computer name *is* the role
-  (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…). `launch` is `scoreboard`, `chrome` or `none`;
-- `stations.csv` — `serial_number;name`: which laptop gets which name.
+- `roles.csv` — `name;label;launch;wifi`: one line per station. The computer name *is* the role
+  (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…). `launch` is `scoreboard`, `browser` (Firefox) or `none`.
+  `wifi` lists the role's Wi-Fi networks (SSIDs separated by commas, `*` for all, e.g. spares):
+  at a competition each area and the displays have their own network. Keys are in the secrets
+  file; a network no role names (setup hotspot, office) goes on every station;
+- `stations.csv` — `serial_number;name`: which laptop gets which name;
+- `logo.png` (optional, under 200 kB) — drawn on the station wallpaper.
+
+Every station gets the same software (Firefox, Smoothcomp Scoreboard, Action1): any laptop can
+replace any other by changing its name. Only the tool opened at sign-in depends on the role.
 
 Secrets live in `$XDG_CONFIG_HOME/smoothcomp-scoring-stations/<profile>.secrets.env`
 (administrator password, Action1 install link, Wi-Fi). `build.py` creates the file with a
@@ -83,6 +90,7 @@ random administrator password on first use.
   against the SHA-512 published in `latest.yml`.
 - **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. Any other network is picked at the first sign-in: while the setup waits for Internet, the orange screen offers the Windows network list (OOBE itself stays silent). A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
 - **Updates through Action1, not during setup.** Setup stays short (a phone hotspot cannot take gigabytes). Windows never restarts with the station account signed in, active hours run 7:00-23:00, update notifications are hidden, and feature updates wait 180 days (Pro). Action1 installs updates at maintenance time; refreshing the Windows ISO two or three times a year keeps new installs close to current.
+- **Firefox, not Chrome.** Chrome ignores start page, home page and search engine policies on a PC that is neither domain-joined nor enrolled in Chrome Browser Cloud Management, and Europe's search engine choice screen cannot be skipped. Firefox ESR applies `policies.json` on any PC: start page, Google as search engine, Smoothcomp bookmarks, no account, no telemetry. Chromium is ruled out: no automatic updates on Windows. Edge is uninstalled (allowed in the EEA); WebView2 stays.
 - **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
   administrators only; the station account reads `public.json`.
 
@@ -92,6 +100,6 @@ random administrator password on first use.
 - [ ] edition activated from the firmware licence;
 - [ ] files extracted, scheduled task created, `log.txt` readable;
 - [ ] rename, reboot, automatic sign-in;
-- [ ] green screen, role wallpaper, Chrome on the start page;
+- [ ] green screen, role wallpaper, Firefox on the start page;
 - [ ] Scoreboard silent install;
 - [ ] preinstalled apps removed, BitLocker off.

@@ -2,7 +2,7 @@
 #   - wallpaper showing the station's role in large letters;
 #   - Smoothcomp Scoreboard installed if missing (per-user install, no admin rights needed);
 #   - end-of-setup screen: green "ready", orange "setting up" or red "call the technical lead";
-#   - launches the role's tool (Scoreboard, or Chrome on the current competition page).
+#   - launches the role's tool (Scoreboard, or Firefox on the current competition page).
 # Smoothcomp sessions are kept: stations are signed in with generic accounts by default.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -70,18 +70,29 @@ $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $img = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
 $g = [System.Drawing.Graphics]::FromImage($img)
 $g.TextRenderingHint = 'AntiAliasGridFit'
-$g.Clear([System.Drawing.Color]::FromArgb(18, 32, 64))
+# Light background: organization logos are usually drawn for a white page.
+$g.Clear([System.Drawing.Color]::FromArgb(245, 247, 251))
+$g.InterpolationMode = 'HighQualityBicubic'
 $center = New-Object System.Drawing.StringFormat
 $center.Alignment = 'Center'; $center.LineAlignment = 'Center'
-$white = [System.Drawing.Brushes]::White
-$grey = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(170, 190, 220))
+$navy = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(18, 32, 64))
+$grey = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(90, 105, 130))
 $h = $screen.Height; $w = $screen.Width
-$g.DrawString($Public.organization, (New-Font (1 / 30)), $grey,
-    (New-Object System.Drawing.RectangleF 0, ($h * 0.12), $w, ($h * 0.1)), $center)
-$g.DrawString($label, (New-Font (1 / 16)), $white,
-    (New-Object System.Drawing.RectangleF ($w * 0.05), ($h * 0.3), ($w * 0.9), ($h * 0.35)), $center)
+$logoFile = Join-Path $Folder 'logo.png'
+if (Test-Path $logoFile) {
+    # Organization logo (logo.png in the profile), centred in the top third.
+    $logo = [System.Drawing.Image]::FromFile($logoFile)
+    $lh = $h * 0.28; $lw = $lh * $logo.Width / $logo.Height
+    $g.DrawImage($logo, [float](($w - $lw) / 2), [float]($h * 0.07), [float]$lw, [float]$lh)
+    $logo.Dispose()
+} else {
+    $g.DrawString($Public.organization, (New-Font (1 / 20)), $grey,
+        (New-Object System.Drawing.RectangleF 0, ($h * 0.12), $w, ($h * 0.15)), $center)
+}
+$g.DrawString($label, (New-Font (1 / 16)), $navy,
+    (New-Object System.Drawing.RectangleF ($w * 0.05), ($h * 0.38), ($w * 0.9), ($h * 0.32)), $center)
 $g.DrawString(("{0} {1}   {2}" -f $T.station, $env:COMPUTERNAME, $eventName), (New-Font (1 / 36) 'Regular'), $grey,
-    (New-Object System.Drawing.RectangleF 0, ($h * 0.7), $w, ($h * 0.08)), $center)
+    (New-Object System.Drawing.RectangleF 0, ($h * 0.72), $w, ($h * 0.08)), $center)
 $wallpaper = Join-Path $Local 'wallpaper.png'
 $img.Save($wallpaper, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $img.Dispose()
 Set-ItemProperty 'HKCU:\Control Panel\Desktop' -Name WallpaperStyle -Value '10'
@@ -90,7 +101,7 @@ Add-Type -Namespace ScoringStation -Name Desktop -MemberDefinition '[DllImport("
 [ScoringStation.Desktop]::SystemParametersInfo(20, 0, $wallpaper, 3) | Out-Null
 
 # Clean taskbar on the station account: no pinned apps (Edge, Store...), no search box, no task view.
-# Chrome and the Scoreboard are on the desktop. Done once: later sign-ins find nothing to clear.
+# Firefox and the Scoreboard are on the desktop. Done once: later sign-ins find nothing to clear.
 if ($IsStation) {
     $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
     Set-ItemProperty $adv -Name ShowTaskViewButton -Value 0 -Type DWord
@@ -248,9 +259,9 @@ Register-KeepFocus $form
 if ($IsStation) {
     switch ($launch) {
         'scoreboard' { if ($scoreboard) { Start-Process $scoreboard.FullName } }
-        'chrome' {
-            $chrome = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"
-            if (Test-Path $chrome) { Start-Process $chrome -ArgumentList '--start-maximized', $startUrl }
+        { $_ -in 'browser', 'chrome' } {   # 'chrome': former name, still accepted
+            $firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
+            if (Test-Path $firefox) { Start-Process $firefox -ArgumentList $startUrl }
         }
     }
 }

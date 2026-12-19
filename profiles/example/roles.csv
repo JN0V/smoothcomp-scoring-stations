@@ -1,8 +1,8 @@
-name;label;launch
-SANDA1-H;Sanda · mat 1 · Head Judge;scoreboard
-SANDA1-S1;Sanda · mat 1 · Side Judge 1;chrome
-SANDA1-S2;Sanda · mat 1 · Side Judge 2;chrome
-SANDA1-S3;Sanda · mat 1 · Side Judge 3;chrome
-TAOLU1-H;Taolu · area 1 · Head Judge;scoreboard
-DISPLAY-1;Order of competition display · 1;chrome
-SPARE-1;Spare station · 1;none
+name;label;launch;wifi
+SANDA1-H;Sanda · mat 1 · Head Judge;scoreboard;Venue-Sanda1
+SANDA1-S1;Sanda · mat 1 · Side Judge 1;browser;Venue-Sanda1
+SANDA1-S2;Sanda · mat 1 · Side Judge 2;browser;Venue-Sanda1
+SANDA1-S3;Sanda · mat 1 · Side Judge 3;browser;Venue-Sanda1
+TAOLU1-H;Taolu · area 1 · Head Judge;scoreboard;Venue-Taolu1
+DISPLAY-1;Order of competition display · 1;browser;ORG-DISPLAY
+SPARE-1;Spare station · 1;none;*

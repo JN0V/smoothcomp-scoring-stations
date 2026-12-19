@@ -117,10 +117,26 @@ Set-ItemProperty $ux -Name ActiveHoursEnd -Value 23 -Type DWord
 Set-ItemProperty $ux -Name SmartActiveHoursState -Value 0 -Type DWord
 Set-Step 'updates' $true ''
 
-# 4. Wi-Fi networks (if configured), before waiting for Internet: most stations are set up
-#    without a cable. Several networks can be listed (venue, office, a phone hotspot used for setup).
+# 4. Wi-Fi networks, before waiting for Internet: most stations are set up without a cable.
+#    Each role has its own networks (roles.csv, column wifi: SSIDs separated by commas, * for all):
+#    at a competition, Sanda, each Taolu area and the displays are on different Wi-Fi networks.
+#    A network that no role names (the setup hotspot, the office) goes on every station.
+#    Networks of other roles are removed, so a station moved to another role follows.
+$roles = @(Get-Content (Join-Path $Folder 'roles.csv') -Encoding UTF8 | ConvertFrom-Csv -Delimiter ';')
+$split = { param($v) @("$v" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+$named = @($roles | ForEach-Object { & $split $_.wifi } | Where-Object { $_ -ne '*' })
+$myRole = $roles | Where-Object { $_.name -eq $name } | Select-Object -First 1
+$mine = if ($myRole) { & $split $myRole.wifi } else { @() }
+$wanted = @(); $unwanted = @()
 foreach ($net in @($Config.wifi)) {
     if (-not $net.ssid) { continue }
+    if ($mine -contains '*' -or $mine -contains $net.ssid) { $wanted = @($net) + $wanted }   # role networks first
+    elseif ($named -notcontains $net.ssid) { $wanted += $net }                               # common networks
+    else { $unwanted += $net }
+}
+foreach ($net in $unwanted) { netsh wlan delete profile name="$($net.ssid)" 2>&1 | Out-Null }
+$wifiOk = $true; $wifiDetail = @()
+foreach ($net in $wanted) {
     $ssid = [Security.SecurityElement]::Escape($net.ssid)
     $key = [Security.SecurityElement]::Escape($net.key)
     $wlan = @"
@@ -139,9 +155,13 @@ foreach ($net in @($Config.wifi)) {
     Set-Content -Path $tmp -Value $wlan -Encoding UTF8
     $out = netsh wlan add profile filename="$tmp" user=all 2>&1
     Remove-Item $tmp -Force
-    Set-Step "wifi" ($LASTEXITCODE -eq 0) "$($net.ssid) $out"
-    netsh wlan connect name="$($net.ssid)" 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { $wifiOk = $false; $wifiDetail += "$($net.ssid): $out" } else { $wifiDetail += $net.ssid }
 }
+# Connect now to the first wanted network in range (role networks come first).
+$visible = (netsh wlan show networks 2>&1) -join "`n"
+$target = $wanted | Where-Object { $visible -match [regex]::Escape(": $($_.ssid)") } | Select-Object -First 1
+if ($target) { netsh wlan connect name="$($target.ssid)" 2>&1 | Out-Null }
+if ($wanted.Count) { Set-Step 'wifi' $wifiOk ($wifiDetail -join ', ') }
 $wifiAdapter = [bool](Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PhysicalMediaType -match '802.11' })
 $State['wifi_adapter'] = $wifiAdapter
 
@@ -166,97 +186,85 @@ if ($online) {
     w32tm /resync /force | Out-Null
 }
 
-# 6. Google Chrome (enterprise build, for all users)
-if (-not (Test-Installed 'Google Chrome*') -and $online) {
+# 6. Browser: Firefox ESR, enterprise MSI. Firefox applies its policies (policies.json) on any PC,
+#    unlike Chrome, which ignores start page and search engine policies outside a managed domain.
+$firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
+if (-not (Test-Path $firefox) -and $online) {
     try {
-        $msi = Join-Path $env:TEMP 'chrome.msi'
-        Get-File 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' $msi
-        Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
-    } catch { Write-Log "Chrome: $_" }
+        $lang = if ($Config.language -eq 'fr') { 'fr' } else { 'en-US' }
+        $msi = Join-Path $env:TEMP 'firefox.msi'
+        Get-File "https://download.mozilla.org/?product=firefox-esr-msi-latest-ssl&os=win64&lang=$lang" $msi
+        $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart DESKTOP_SHORTCUT=true TASKBAR_SHORTCUT=false" -Wait -PassThru
+        Write-Log "Firefox install: msiexec exit code $($p.ExitCode)"
+        Remove-Item $msi -Force -ErrorAction SilentlyContinue
+    } catch { Write-Log "Firefox: $_" }
 }
-Set-Step 'chrome' (Test-Installed 'Google Chrome*') ''
+Set-Step 'browser' (Test-Path $firefox) ''
 
-# 7. Chrome policies. The browser keeps its session: by default a station is signed in to
-#    Smoothcomp with a generic account, so the session must survive a reboot.
-#    Start page: the current competition (event.json, pushed before each event) or the default page.
+# 7. Browser settings. Sessions are kept: by default a station is signed in to Smoothcomp with a
+#    generic account. Start page: the current competition (event.json, pushed before each event by
+#    set-event.ps1) or the default page. Rewritten at every run, so a new event applies at once.
 $startUrl = $Config.default_start_url
+$evt = $null
 $eventFile = Join-Path $Folder 'event.json'
 if (Test-Path $eventFile) {
     $evt = Get-Content $eventFile -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($evt.start_url) { $startUrl = $evt.start_url }
 }
-$pol = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
-Remove-Item -Path "$pol\RestoreOnStartupURLs" -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -Path "$pol\RestoreOnStartupURLs" -Force | Out-Null
-$policies = @{
-    PasswordManagerEnabled = 0; TranslateEnabled = 0; BrowserSignin = 0; SyncDisabled = 1
-    PromotionsEnabled = 0; DefaultBrowserSettingEnabled = 0; MetricsReportingEnabled = 0
-    RestoreOnStartup = 4; AutofillAddressEnabled = 0; AutofillCreditCardEnabled = 0
+$bookmarks = @(@{ toplevel_name = 'Smoothcomp' }, @{ name = 'Smoothcomp'; url = $Config.default_start_url })
+if ($startUrl -ne $Config.default_start_url) {
+    $bookmarks += @{ name = $(if ($evt.name) { $evt.name } else { 'Competition' }); url = $startUrl }
 }
-$policies += @{
-    # A preset search engine skips the "choose your search engine" screen.
-    DefaultSearchProviderEnabled = 1; PrivacySandboxPromptEnabled = 0
-    ShowHomeButton = 1; HomepageIsNewTabPage = 0; BookmarkBarEnabled = 1
-}
-foreach ($k in $policies.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $policies[$k] -Type DWord }
-$strings = @{
-    DefaultSearchProviderName = 'Google'
-    DefaultSearchProviderSearchURL = 'https://www.google.com/search?q={searchTerms}'
-    HomepageLocation = $startUrl
-    # Bookmarks bar: Smoothcomp, and the current competition page when one is set.
-    ManagedBookmarks = (@(@{ toplevel_name = 'Smoothcomp' }; @{ name = 'Smoothcomp'; url = $Config.default_start_url }) +
-        @(if ($startUrl -ne $Config.default_start_url) { @{ name = $(if ($evt.name) { $evt.name } else { 'Competition' }); url = $startUrl } }) |
-        ConvertTo-Json -Compress)
-}
-foreach ($k in $strings.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $strings[$k] -Type String }
-
-# Chrome ignores the start page, home page and search engine policies on a PC that is not joined to a
-# domain or enrolled in Chrome Browser Cloud Management: the same settings also go in
-# initial_preferences, read when an account opens Chrome for the first time.
-$chromeDir = "${env:ProgramFiles}\Google\Chrome\Application"
-if (Test-Path $chromeDir) {
-    $prefs = [ordered]@{
-        homepage = $startUrl; homepage_is_newtabpage = $false
-        browser = @{ show_home_button = $true }
-        bookmark_bar = @{ show_on_all_tabs = $true }
-        session = @{ restore_on_startup = 4; startup_urls = @($startUrl) }
-        first_run_tabs = @($startUrl)
-        sync_promo = @{ show_on_first_run_allowed = $false }
-        distribution = @{
-            skip_first_run_ui = $true; suppress_first_run_bubble = $true; suppress_first_run_default_browser_prompt = $true
-            import_bookmarks = $false; import_history = $false; import_search_engine = $false; make_chrome_default = $false
-        }
-    }
-    [IO.File]::WriteAllText((Join-Path $chromeDir 'initial_preferences'), ($prefs | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
-    # The desktop shortcut opens the start page whatever Chrome remembers.
-    $lnk = Join-Path $env:PUBLIC 'Desktop\Google Chrome.lnk'
-    if (Test-Path $lnk) {
-        $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-        $sc.Arguments = $startUrl; $sc.Save()
-    }
+$policies = @{ policies = [ordered]@{
+    Homepage = @{ URL = $startUrl; StartPage = 'homepage' }
+    SearchEngines = @{ Default = 'Google' }
+    DisplayBookmarksToolbar = 'always'; ManagedBookmarks = $bookmarks; NoDefaultBookmarks = $true
+    DisableTelemetry = $true; DisableFirefoxStudies = $true; DisablePocket = $true
+    DisableFirefoxAccounts = $true; DisableProfileImport = $true; DontCheckDefaultBrowser = $true
+    OverrideFirstRunPage = ''; OverridePostUpdatePage = ''
+    OfferToSaveLogins = $false; PasswordManagerEnabled = $false
+    AutofillAddressEnabled = $false; AutofillCreditCardEnabled = $false
+    FirefoxHome = @{ SponsoredTopSites = $false; SponsoredPocket = $false; Pocket = $false }
+    FirefoxSuggest = @{ SponsoredSuggestions = $false; ImproveSuggest = $false; WebSuggestions = $false }
+    UserMessaging = @{ ExtensionRecommendations = $false; FeatureRecommendations = $false; UrlbarInterventions = $false
+                       SkipOnboarding = $true; MoreFromMozilla = $false; Locked = $true }
+} }
+$distribution = "${env:ProgramFiles}\Mozilla Firefox\distribution"
+if (Test-Path (Split-Path $distribution)) {
+    New-Item -ItemType Directory -Path $distribution -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $distribution 'policies.json'), ($policies | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
 }
 
-# No Edge icon on the desktop, now or after an Edge update ({56EB18F8...} is Edge's stable channel).
+# Firefox as the default browser, for every account (applied at sign-in). The ProgId suffix is
+# the hash of the default install folder, C:\Program Files\Mozilla Firefox.
+$assoc = Join-Path $Folder 'default-apps.xml'
+@'
+<?xml version="1.0" encoding="UTF-8"?>
+<DefaultAssociations>
+  <Association Identifier=".htm" ProgId="FirefoxHTML-308046B0AF4A39CB" ApplicationName="Firefox" />
+  <Association Identifier=".html" ProgId="FirefoxHTML-308046B0AF4A39CB" ApplicationName="Firefox" />
+  <Association Identifier=".pdf" ProgId="FirefoxPDF-308046B0AF4A39CB" ApplicationName="Firefox" />
+  <Association Identifier="http" ProgId="FirefoxURL-308046B0AF4A39CB" ApplicationName="Firefox" />
+  <Association Identifier="https" ProgId="FirefoxURL-308046B0AF4A39CB" ApplicationName="Firefox" />
+</DefaultAssociations>
+'@ | Set-Content -Path $assoc -Encoding UTF8
+Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name DefaultAssociationsConfiguration -Value $assoc -Type String
+Set-Step 'browser_settings' $true $startUrl
+
+# Edge: uninstalled (allowed on PCs set up for the European Economic Area). WebView2, which Windows
+# and some apps use to show web pages, is a separate component and stays.
+$edgeSetup = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\*\Installer\setup.exe" -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($edgeSetup) {
+    $p = Start-Process $edgeSetup.FullName -ArgumentList '--uninstall --system-level --force-uninstall' -Wait -PassThru
+    Write-Log "Edge uninstall: exit code $($p.ExitCode)"
+}
 Remove-Item (Join-Path $env:PUBLIC 'Desktop\Microsoft Edge.lnk') -Force -ErrorAction SilentlyContinue
 $edgeUpdate = 'HKLM:\SOFTWARE\Policies\Microsoft\EdgeUpdate'
 Ensure-Key $edgeUpdate
 Set-ItemProperty $edgeUpdate -Name CreateDesktopShortcutDefault -Value 0 -Type DWord
 Set-ItemProperty $edgeUpdate -Name 'CreateDesktopShortcut{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -Value 0 -Type DWord
-
-# Chrome as the default browser, for every account (applied at sign-in).
-$assoc = Join-Path $Folder 'default-apps.xml'
-@'
-<?xml version="1.0" encoding="UTF-8"?>
-<DefaultAssociations>
-  <Association Identifier=".htm" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
-  <Association Identifier=".html" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
-  <Association Identifier=".pdf" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
-  <Association Identifier="http" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
-  <Association Identifier="https" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
-</DefaultAssociations>
-'@ | Set-Content -Path $assoc -Encoding UTF8
-Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
-Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name DefaultAssociationsConfiguration -Value $assoc -Type String
 
 # Taskbar: no widgets, no Copilot, no Store pin (the station account's pins are cleared at sign-in).
 foreach ($p in @(
@@ -267,9 +275,6 @@ foreach ($p in @(
     Ensure-Key $p[0]
     Set-ItemProperty $p[0] -Name $p[1] -Value $p[2] -Type DWord
 }
-Remove-ItemProperty -Path $pol -Name ForceEphemeralProfiles -ErrorAction SilentlyContinue
-Set-ItemProperty -Path "$pol\RestoreOnStartupURLs" -Name '1' -Value $startUrl -Type String
-Set-Step 'chrome_policies' $true $startUrl
 
 # 8. Action1 agent (organization-specific install link, from build.py)
 if (Test-Installed 'Action1*') {

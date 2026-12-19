@@ -11,14 +11,14 @@
     "steps": {
       "name": "Computer name",
       "internet": "Internet access",
-      "chrome": "Google Chrome",
       "action1": "Remote management (Action1)",
       "wifi": "Wi-Fi network",
       "power": "Power settings",
       "apps_removed": "Removal of preinstalled apps",
-      "chrome_policies": "Chrome settings",
       "auto_sign_in": "Automatic sign-in",
-      "updates": "Windows Update settings"
+      "updates": "Windows Update settings",
+      "browser": "Firefox browser",
+      "browser_settings": "Firefox settings"
     },
     "choose_wifi": "Choose a Wi-Fi network",
     "no_internet_hint": "No Internet: plug in a network cable,\nor choose a Wi-Fi network below.",
@@ -37,14 +37,14 @@
     "steps": {
       "name": "Nom du poste",
       "internet": "Accès à Internet",
-      "chrome": "Google Chrome",
       "action1": "Gestion à distance (Action1)",
       "wifi": "Réseau Wi-Fi",
       "power": "Réglages d'énergie",
       "apps_removed": "Retrait des applications préinstallées",
-      "chrome_policies": "Réglages de Chrome",
       "auto_sign_in": "Ouverture de session automatique",
-      "updates": "Réglages de Windows Update"
+      "updates": "Réglages de Windows Update",
+      "browser": "Navigateur Firefox",
+      "browser_settings": "Réglages de Firefox"
     },
     "choose_wifi": "Choisir un réseau Wi-Fi",
     "no_internet_hint": "Pas d'Internet : branchez un câble réseau,\nou choisissez un réseau Wi-Fi ci-dessous.",

@@ -108,6 +108,13 @@ def main():
         blocks.append(embedded(f, (WINDOWS / f).read_text(encoding='utf-8')))
     for f in PROFILE_FILES:
         blocks.append(embedded(f, (profile_dir / f).read_text(encoding='utf-8')))
+    # Optional organization logo, drawn on the station wallpaper.
+    logo = profile_dir / 'logo.png'
+    if logo.exists():
+        data = logo.read_bytes()
+        if len(data) > 200_000:
+            sys.exit(f'{logo} is {len(data) // 1000} kB: keep it under 200 kB (about 600 px wide is plenty).')
+        blocks.append(f'    <File name="logo.png" binary="1">{base64.b64encode(data).decode()}</File>')
     for fname, data in (('public.json', public), ('config.json', config)):
         blocks.append(embedded(fname, json.dumps(data, ensure_ascii=False, indent=2) + chr(10)))
 

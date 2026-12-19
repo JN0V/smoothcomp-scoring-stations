@@ -23,7 +23,9 @@ icacls $Folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)
 
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 foreach ($f in $files) {
-    [IO.File]::WriteAllText((Join-Path $Folder $f.GetAttribute('name')), (Get-FileText $f), $utf8Bom)
+    $path = Join-Path $Folder $f.GetAttribute('name')
+    if ($f.GetAttribute('binary') -eq '1') { [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($f.InnerText.Trim())) }
+    else { [IO.File]::WriteAllText($path, (Get-FileText $f), $utf8Bom) }
 }
 # config.json holds secrets (Action1 link, Wi-Fi key): SYSTEM and administrators only.
 icacls (Join-Path $Folder 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
