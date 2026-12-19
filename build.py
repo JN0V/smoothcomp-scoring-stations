@@ -95,13 +95,18 @@ def main():
     config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
                   action1_url=sec.get('ACTION1_URL', ''), wifi=sec['WIFI'])
 
+    # Windows Setup turns every non-ASCII character into "?" when it copies the answer file to
+    # C:\Windows\Panther: the embedded files are carried as base64 of their UTF-8 bytes.
+    def embedded(fname, text):
+        return f'    <File name="{fname}">{base64.b64encode(text.encode("utf-8")).decode()}</File>'
+
     blocks = [f'    <Extract>{cdata((WINDOWS / "extract.ps1").read_text(encoding="utf-8"))}</Extract>']
     for f in SCRIPTS:
-        blocks.append(f'    <File name="{f}">{cdata((WINDOWS / f).read_text(encoding="utf-8"))}</File>')
+        blocks.append(embedded(f, (WINDOWS / f).read_text(encoding='utf-8')))
     for f in PROFILE_FILES:
-        blocks.append(f'    <File name="{f}">{cdata((profile_dir / f).read_text(encoding="utf-8"))}</File>')
+        blocks.append(embedded(f, (profile_dir / f).read_text(encoding='utf-8')))
     for fname, data in (('public.json', public), ('config.json', config)):
-        blocks.append(f'    <File name="{fname}">{cdata(json.dumps(data, ensure_ascii=False, indent=2) + chr(10))}</File>')
+        blocks.append(embedded(fname, json.dumps(data, ensure_ascii=False, indent=2) + chr(10)))
 
     xml_text = (WINDOWS / 'autounattend.template.xml').read_text(encoding='utf-8')
     for key, value in {
@@ -122,6 +127,10 @@ def main():
     xml.dom.minidom.parseString(xml_text.encode('utf-8'))  # reject malformed XML
 
     output.parent.mkdir(parents=True, exist_ok=True)
+    bad = sorted({c for c in xml_text if ord(c) > 127})
+    if bad:
+        sys.exit(f'Non-ASCII characters in the answer file ({"".join(bad)}): Windows Setup would turn them into "?". '
+                 'Use plain ASCII in profile.json and in the template.')
     output.write_text(xml_text, encoding='utf-8')
     try:
         output.chmod(0o600)
