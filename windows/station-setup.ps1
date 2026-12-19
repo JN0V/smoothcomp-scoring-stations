@@ -42,21 +42,28 @@ for ($i = 0; $i -lt 180; $i++) {
     Start-Sleep -Seconds 10
 }
 
-# 1. Computer name, from the serial number and stations.csv
+# 1. Computer name = role. In order: the role picked on screen (role-request.txt, written by the
+#    station account from the role chooser), the forced name (tests), the serial number in
+#    stations.csv, then the current name if it already is a role. Otherwise the name is left as is
+#    and the session shows the role chooser.
 $serial = (Get-CimInstance Win32_BIOS).SerialNumber.Trim()
+$roleNames = @(Get-Content (Join-Path $Folder 'roles.csv') -Encoding UTF8 | ConvertFrom-Csv -Delimiter ';' | ForEach-Object { $_.name })
+$requestFile = Join-Path $Folder 'role-request.txt'
+$requested = if (Test-Path $requestFile) { (Get-Content $requestFile -Raw -ErrorAction SilentlyContinue) } else { '' }
+$requested = "$requested".Trim()
 $name = $null
-if ($Config.forced_name) { $name = $Config.forced_name }
+if ($requested -and $roleNames -contains $requested) { $name = $requested; Write-Log "Role picked on screen: $name" }
+elseif ($Config.forced_name) { $name = $Config.forced_name }
 else {
     $row = Get-Content (Join-Path $Folder 'stations.csv') -Encoding UTF8 |
         Where-Object { $_ -and -not $_.StartsWith('#') } | ConvertFrom-Csv -Delimiter ';' |
         Where-Object { $_.serial_number -eq $serial } | Select-Object -First 1
     if ($row) { $name = $row.name }
+    elseif ($roleNames -contains $env:COMPUTERNAME) { $name = $env:COMPUTERNAME }
 }
+if ($requested) { Set-Content -Path $requestFile -Value '' -Encoding ASCII }   # request handled
 $known = [bool]$name
-if (-not $name) {
-    $tail = ($serial -replace '[^A-Za-z0-9]', '')
-    $name = 'PC-' + $tail.Substring([Math]::Max(0, $tail.Length - 8))
-}
+if (-not $name) { $name = $env:COMPUTERNAME }
 $State['serial_number'] = $serial
 $State['target_name'] = $name
 if ($env:COMPUTERNAME -ne $name) {
@@ -64,7 +71,7 @@ if ($env:COMPUTERNAME -ne $name) {
     $Reboot = $true
     Set-Step 'name' $known "renamed to $name (reboot needed)"
 } else {
-    Set-Step 'name' $known $(if ($known) { $name } else { "$name is not in stations.csv: unknown role" })
+    Set-Step 'name' $known $(if ($known) { $name } else { "serial number $serial is not in stations.csv: pick the role on screen" })
 }
 
 # 2. Preinstalled apps that a scoring station does not need (once, before any user signs in).

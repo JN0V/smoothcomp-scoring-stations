@@ -224,6 +224,45 @@ if ($IsStation -and -not $scoreboard) {
     $busy.Close()
 }
 
+# --- Role chooser: this PC is not in stations.csv and has no role name yet ------------------------
+# The station account writes the chosen name in role-request.txt and restarts; at boot the machine
+# setup (SYSTEM) renames the PC, which then comes back with its role.
+if ($IsStation -and -not $role -and $state) {
+    $roles = @(Get-Content (Join-Path $Folder 'roles.csv') -Encoding UTF8 | ConvertFrom-Csv -Delimiter ';')
+    $chooser = New-Object System.Windows.Forms.Form
+    $chooser.WindowState = 'Maximized'; $chooser.FormBorderStyle = 'None'; $chooser.TopMost = $true
+    $chooser.BackColor = [System.Drawing.Color]::FromArgb(18, 32, 64)
+    $title = New-Object System.Windows.Forms.Label
+    $title.Dock = 'Top'; $title.Height = [int]($ScreenHeight * 0.14); $title.TextAlign = 'MiddleCenter'
+    $title.ForeColor = 'White'; $title.Font = New-Font 0.05; $title.Text = $T.choose_role
+    $grid = New-Object System.Windows.Forms.FlowLayoutPanel
+    $grid.Dock = 'Fill'; $grid.AutoScroll = $true
+    $grid.Padding = New-Object System.Windows.Forms.Padding ([int]($ScreenHeight * 0.03))
+    $bw = [int]([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width * 0.45); $bh = [int]($ScreenHeight * 0.09)
+    foreach ($r in $roles) {
+        $b = New-Object System.Windows.Forms.Button
+        $b.Text = $r.label; $b.Tag = $r; $b.Size = New-Object System.Drawing.Size $bw, $bh
+        $b.Font = New-Font 0.028; $b.BackColor = 'White'; $b.FlatStyle = 'Flat'
+        $b.Margin = New-Object System.Windows.Forms.Padding ([int]($ScreenHeight * 0.01))
+        $b.Add_Click({
+            $picked = $this.Tag
+            $chooser.TopMost = $false
+            $answer = [System.Windows.Forms.MessageBox]::Show(($T.confirm_role -f $picked.label, $picked.name),
+                $Public.organization, 'YesNo', 'Question')
+            $chooser.TopMost = $true
+            if ($answer -eq 'Yes') {
+                Set-Content -Path (Join-Path $Folder 'role-request.txt') -Value $picked.name -Encoding ASCII
+                $chooser.Tag = 'restart'; $chooser.Close()
+            }
+        })
+        $grid.Controls.Add($b)
+    }
+    $chooser.Controls.Add($grid); $chooser.Controls.Add($title)
+    Register-KeepFocus $chooser
+    [void]$chooser.ShowDialog()
+    if ($chooser.Tag -eq 'restart') { shutdown.exe /r /t 5; Stop-Transcript | Out-Null; exit }
+}
+
 # --- End-of-setup screen ----------------------------------------------------------------------------
 $problems = @()
 if ($state) {

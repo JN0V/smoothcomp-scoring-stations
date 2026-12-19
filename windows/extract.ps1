@@ -27,6 +27,10 @@ foreach ($f in $files) {
     if ($f.GetAttribute('binary') -eq '1') { [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($f.InnerText.Trim())) }
     else { [IO.File]::WriteAllText($path, (Get-FileText $f), $utf8Bom) }
 }
+# The station account may write one thing: the role picked on screen when the PC is not listed.
+$request = Join-Path $Folder 'role-request.txt'
+Set-Content -Path $request -Value '' -Encoding ASCII
+icacls $request /grant '*S-1-5-32-545:M' | Out-Null
 # config.json holds secrets (Action1 link, Wi-Fi key): SYSTEM and administrators only.
 icacls (Join-Path $Folder 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
 

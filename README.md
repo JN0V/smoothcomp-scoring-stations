@@ -48,7 +48,9 @@ A profile is a folder, kept **outside** this repository (it is the organization'
   `wifi` lists the role's Wi-Fi networks (SSIDs separated by commas, `*` for all, e.g. spares):
   at a competition each area and the displays have their own network. Keys are in the secrets
   file; a network no role names (setup hotspot, office) goes on every station;
-- `stations.csv` — `serial_number;name`: which laptop gets which name;
+- `stations.csv` — `serial_number;name`: which laptop gets which name. A laptop that is not listed
+  (new, borrowed) shows a role chooser at its first sign-in: the volunteer touches the station it
+  becomes, the PC restarts with that name;
 - `logo.png` (optional, under 200 kB) — drawn on the station wallpaper.
 
 Every station gets the same software (Firefox, Smoothcomp Scoreboard, Action1): any laptop can
