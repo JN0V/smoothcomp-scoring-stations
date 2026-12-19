@@ -207,6 +207,32 @@ $strings = @{
 }
 foreach ($k in $strings.Keys) { Set-ItemProperty -Path $pol -Name $k -Value $strings[$k] -Type String }
 
+# Chrome ignores the start page, home page and search engine policies on a PC that is not joined to a
+# domain or enrolled in Chrome Browser Cloud Management: the same settings also go in
+# initial_preferences, read when an account opens Chrome for the first time.
+$chromeDir = "${env:ProgramFiles}\Google\Chrome\Application"
+if (Test-Path $chromeDir) {
+    $prefs = [ordered]@{
+        homepage = $startUrl; homepage_is_newtabpage = $false
+        browser = @{ show_home_button = $true }
+        bookmark_bar = @{ show_on_all_tabs = $true }
+        session = @{ restore_on_startup = 4; startup_urls = @($startUrl) }
+        first_run_tabs = @($startUrl)
+        sync_promo = @{ show_on_first_run_allowed = $false }
+        distribution = @{
+            skip_first_run_ui = $true; suppress_first_run_bubble = $true; suppress_first_run_default_browser_prompt = $true
+            import_bookmarks = $false; import_history = $false; import_search_engine = $false; make_chrome_default = $false
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $chromeDir 'initial_preferences'), ($prefs | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+    # The desktop shortcut opens the start page whatever Chrome remembers.
+    $lnk = Join-Path $env:PUBLIC 'Desktop\Google Chrome.lnk'
+    if (Test-Path $lnk) {
+        $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+        $sc.Arguments = $startUrl; $sc.Save()
+    }
+}
+
 # Chrome as the default browser, for every account (applied at sign-in).
 $assoc = Join-Path $Folder 'default-apps.xml'
 @'
