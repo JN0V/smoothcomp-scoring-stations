@@ -8,5 +8,5 @@
   "edition": "auto",
   "admin_account": "station-admin",
   "station_account": "station",
-  "default_start_url": "https://smoothcomp.com/en/login"
+  "default_start_url": "https://smoothcomp.com/en/auth/login"
 }

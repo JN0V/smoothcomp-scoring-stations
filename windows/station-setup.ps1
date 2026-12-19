@@ -256,6 +256,9 @@ $policies = @{ policies = [ordered]@{
     DisableTelemetry = $true; DisableFirefoxStudies = $true; DisablePocket = $true
     DisableFirefoxAccounts = $true; DisableProfileImport = $true; DontCheckDefaultBrowser = $true
     OverrideFirstRunPage = ''; OverridePostUpdatePage = ''
+    # No terms-of-use notice at first start, no offer to translate pages.
+    SkipTermsOfUse = $true; TranslateEnabled = $false
+    Preferences = @{ 'browser.translations.enable' = @{ Value = $false; Status = 'locked' } }
     OfferToSaveLogins = $false; PasswordManagerEnabled = $false
     AutofillAddressEnabled = $false; AutofillCreditCardEnabled = $false
     FirefoxHome = @{ SponsoredTopSites = $false; SponsoredPocket = $false; Pocket = $false }
