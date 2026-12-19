@@ -10,6 +10,8 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace ScoringStation -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [ScoringStation.Dpi]::SetProcessDPIAware() | Out-Null
 $ScreenHeight = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+# New-Item -Force on an existing registry key wipes it: only create keys that are missing.
+function Ensure-Key([string]$key) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
 function New-Font([double]$fraction, [string]$style = 'Bold') {
     New-Object System.Drawing.Font 'Segoe UI', ([float]($ScreenHeight * $fraction)), ([System.Drawing.FontStyle]$style), ([System.Drawing.GraphicsUnit]::Pixel)
 }
@@ -51,11 +53,11 @@ $center.Alignment = 'Center'; $center.LineAlignment = 'Center'
 $white = [System.Drawing.Brushes]::White
 $grey = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(170, 190, 220))
 $h = $screen.Height; $w = $screen.Width
-$g.DrawString($Public.organization, (New-Object System.Drawing.Font 'Segoe UI', ($h / 30), 'Bold'), $grey,
+$g.DrawString($Public.organization, (New-Font (1 / 30)), $grey,
     (New-Object System.Drawing.RectangleF 0, ($h * 0.12), $w, ($h * 0.1)), $center)
-$g.DrawString($label, (New-Object System.Drawing.Font 'Segoe UI', ($h / 16), 'Bold'), $white,
+$g.DrawString($label, (New-Font (1 / 16)), $white,
     (New-Object System.Drawing.RectangleF ($w * 0.05), ($h * 0.3), ($w * 0.9), ($h * 0.35)), $center)
-$g.DrawString(("{0} {1}   {2}" -f $T.station, $env:COMPUTERNAME, $eventName), (New-Object System.Drawing.Font 'Segoe UI', ($h / 36)), $grey,
+$g.DrawString(("{0} {1}   {2}" -f $T.station, $env:COMPUTERNAME, $eventName), (New-Font (1 / 36) 'Regular'), $grey,
     (New-Object System.Drawing.RectangleF 0, ($h * 0.7), $w, ($h * 0.08)), $center)
 $wallpaper = Join-Path $Local 'wallpaper.png'
 $img.Save($wallpaper, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $img.Dispose()
@@ -70,7 +72,7 @@ if ($IsStation) {
     $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
     Set-ItemProperty $adv -Name ShowTaskViewButton -Value 0 -Type DWord
     Set-ItemProperty $adv -Name TaskbarMn -Value 0 -Type DWord -ErrorAction SilentlyContinue
-    New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -Force -ErrorAction SilentlyContinue | Out-Null
+    Ensure-Key 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' -Name SearchboxTaskbarMode -Value 0 -Type DWord
     $pinned = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
     $taskband = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband'
@@ -85,7 +87,7 @@ if ($IsStation) {
 }
 
 # No Windows notifications during competitions
-New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Force | Out-Null
+Ensure-Key 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -Name ToastEnabled -Value 0 -Type DWord
 
 # --- Waiting screen while the machine setup is not finished ----------------------------------------
@@ -163,17 +165,25 @@ if ($IsStation -and -not $scoreboard) {
         $file = ([regex]::Match($yml, '(?m)^path:\s*(.+)$')).Groups[1].Value.Trim()
         $sha512 = ([regex]::Match($yml, '(?m)^sha512:\s*(.+)$')).Groups[1].Value.Trim()
         $exe = Join-Path $Local 'scoreboard-setup.exe'
-        $web = New-Object Net.WebClient
-        $download = $web.DownloadFileTaskAsync($base + [uri]::EscapeDataString($file), $exe)
-        Wait-Pumping { $download.IsCompleted }
-        if ($download.IsFaulted) { throw $download.Exception.InnerException }
+        # Download in a background runspace: the orange screen keeps responding meanwhile.
+        $job = [powershell]::Create().AddScript({
+            param($url, $out)
+            $ProgressPreference = 'SilentlyContinue'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest $url -OutFile $out -UseBasicParsing
+        }).AddArgument($base + [uri]::EscapeDataString($file)).AddArgument($exe)
+        $handle = $job.BeginInvoke()
+        Wait-Pumping { $handle.IsCompleted }
+        $job.EndInvoke($handle) | Out-Null
+        if ($job.HadErrors) { throw "download failed: $($job.Streams.Error[0])" }
+        $job.Dispose()
         $hash = [Convert]::ToBase64String(([Security.Cryptography.SHA512]::Create()).ComputeHash([IO.File]::ReadAllBytes($exe)))
         if ($hash -ne $sha512) { throw 'downloaded file does not match its published checksum' }
         $setup = Start-Process $exe -ArgumentList '/S' -PassThru
         Wait-Pumping { $setup.HasExited }
         Remove-Item $exe -Force
         $scoreboard = Find-Scoreboard
-    } catch { $scoreboardError = "$_" }
+    } catch { $scoreboardError = "$_"; Write-Output "Scoreboard install failed: $_" }
     $busy.Close()
 }
 

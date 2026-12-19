@@ -10,6 +10,8 @@ $Config = Get-Content (Join-Path $Folder 'config.json') -Raw -Encoding UTF8 | Co
 $State = [ordered]@{}
 $Reboot = $false
 
+# New-Item -Force on an existing registry key wipes it: only create keys that are missing.
+function Ensure-Key([string]$key) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
 function Write-Log([string]$text) {
     Add-Content -Path $Log -Value "$(Get-Date -Format s)  $text" -Encoding UTF8
 }
@@ -95,7 +97,7 @@ Set-Step 'power' $true ''
 # 3b. Windows Update: never at the wrong moment. Updates themselves are pushed by Action1, at
 #     maintenance time; Windows must not restart or nag during a competition.
 $wu = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
-New-Item "$wu\AU" -Force | Out-Null
+Ensure-Key $wu; Ensure-Key "$wu\AU"
 Set-ItemProperty "$wu\AU" -Name NoAutoRebootWithLoggedOnUsers -Value 1 -Type DWord
 foreach ($v in @(
     @('SetActiveHours', 1), @('ActiveHoursStart', 7), @('ActiveHoursEnd', 23),
@@ -108,7 +110,7 @@ foreach ($v in @(
 }
 # Active hours outside policies too: Windows Home reads these.
 $ux = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
-New-Item $ux -Force -ErrorAction SilentlyContinue | Out-Null
+Ensure-Key $ux
 Set-ItemProperty $ux -Name ActiveHoursStart -Value 7 -Type DWord
 Set-ItemProperty $ux -Name ActiveHoursEnd -Value 23 -Type DWord
 Set-ItemProperty $ux -Name SmartActiveHoursState -Value 0 -Type DWord
@@ -245,7 +247,7 @@ $assoc = Join-Path $Folder 'default-apps.xml'
   <Association Identifier="https" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
 </DefaultAssociations>
 '@ | Set-Content -Path $assoc -Encoding UTF8
-New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Force | Out-Null
+Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name DefaultAssociationsConfiguration -Value $assoc -Type String
 
 # Taskbar: no widgets, no Copilot, no Store pin (the station account's pins are cleared at sign-in).
@@ -254,7 +256,7 @@ foreach ($p in @(
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer', 'NoPinningStoreToTaskbar', 1),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Chat', 'ChatIcon', 3))) {
-    New-Item $p[0] -Force -ErrorAction SilentlyContinue | Out-Null
+    Ensure-Key $p[0]
     Set-ItemProperty $p[0] -Name $p[1] -Value $p[2] -Type DWord
 }
 Remove-ItemProperty -Path $pol -Name ForceEphemeralProfiles -ErrorAction SilentlyContinue
