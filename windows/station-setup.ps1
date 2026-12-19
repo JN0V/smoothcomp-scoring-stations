@@ -134,6 +134,13 @@ for ($i = 0; $i -lt $tries; $i++) {
 }
 Set-Step 'internet' $online $(if ($online) { '' } elseif (-not $wifiAdapter) { 'no Internet access, and no working Wi-Fi card (driver missing?): use a network cable or a USB-Ethernet adapter' } else { 'no Internet access' })
 
+# Some PCs leave the factory with a wrong clock (seen: 2024 on a PC set up in 2026): downloads
+# then fail on "certificate not yet valid". Force a time sync as soon as Internet is there.
+if ($online) {
+    Start-Service w32time -ErrorAction SilentlyContinue
+    w32tm /resync /force | Out-Null
+}
+
 # 6. Google Chrome (enterprise build, for all users)
 if (-not (Test-Installed 'Google Chrome*') -and $online) {
     try {

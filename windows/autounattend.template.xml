@@ -67,7 +67,7 @@
         <RunSynchronousCommand wcm:action="add">
           <Order>3</Order>
           <Description>Extract the station scripts and schedule the setup task</Description>
-          <Path>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$x=[xml](Get-Content -LiteralPath 'C:\Windows\Panther\unattend.xml' -Raw -Encoding UTF8); &amp; ([scriptblock]::Create($x.unattend.Extensions.Extract)) $x"</Path>
+          <Path>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$x=[xml](Get-Content -LiteralPath 'C:\Windows\Panther\unattend.xml' -Raw -Encoding UTF8); &amp; ([scriptblock]::Create($x.SelectSingleNode('//*[local-name()=''Extract'']').InnerText)) $x"</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
     </component>

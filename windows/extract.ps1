@@ -3,9 +3,16 @@
 # station-setup.ps1 at every boot.
 param([xml]$Answers)
 
+# Errors here are silent (Windows Setup ignores the exit code): keep a transcript for diagnosis.
+Start-Transcript -Path 'C:\Windows\Temp\scoring-station-extract.log' -Append | Out-Null
+$ErrorActionPreference = 'Stop'
+
 $files = $Answers.unattend.Extensions.File
-$config = ($files | Where-Object { $_.name -eq 'config.json' }).InnerText | ConvertFrom-Json
-$Folder = Join-Path $env:ProgramData $config.data_folder
+$config = ($files | Where-Object { $_.GetAttribute('name') -eq 'config.json' }).InnerText | ConvertFrom-Json
+# During the specialize pass, %ProgramData% may be undefined: Windows is always on C: at that point.
+$programData = $env:ProgramData
+if (-not $programData) { $programData = 'C:\ProgramData' }
+$Folder = Join-Path $programData $config.data_folder
 New-Item -ItemType Directory -Path $Folder -Force | Out-Null
 
 # SIDs rather than names: group names are localized ("Administrateurs" on French Windows).
@@ -14,7 +21,7 @@ icacls $Folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)
 
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 foreach ($f in $files) {
-    [IO.File]::WriteAllText((Join-Path $Folder $f.name), $f.InnerText.TrimStart("`r", "`n"), $utf8Bom)
+    [IO.File]::WriteAllText((Join-Path $Folder $f.GetAttribute('name')), $f.InnerText.TrimStart("`r", "`n"), $utf8Bom)
 }
 # config.json holds secrets (Action1 link, Wi-Fi key): SYSTEM and administrators only.
 icacls (Join-Path $Folder 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
@@ -31,3 +38,4 @@ Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Sc
     -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Folder\session-start.ps1`""
 
 Add-Content -Path (Join-Path $Folder 'log.txt') -Value "$(Get-Date -Format s)  Station files extracted" -Encoding UTF8
+Stop-Transcript | Out-Null
