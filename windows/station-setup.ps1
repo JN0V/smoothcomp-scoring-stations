@@ -279,7 +279,12 @@ if (Test-Installed 'Action1*') {
     try {
         $msi = Join-Path $env:TEMP 'action1_agent.msi'
         Get-File $Config.action1_url $msi
-        Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
+        # Unattended install: the token ties the agent to the organization (Action1 > Deploy agent).
+        $msiArgs = "/i `"$msi`" /qn /norestart"
+        if ($Config.action1_token) { $msiArgs += " INSTALLATION_TOKEN=$($Config.action1_token)" }
+        $p = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
+        Write-Log "Action1 agent install: msiexec exit code $($p.ExitCode)"
+        Remove-Item $msi -Force -ErrorAction SilentlyContinue
     } catch { Write-Log "Action1: $_" }
     Set-Step 'action1' (Test-Installed 'Action1*') ''
 } else {

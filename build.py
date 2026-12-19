@@ -42,6 +42,8 @@ def read_secrets(path):
             f'ADMIN_PASSWORD={password}\n'
             '# Action1 agent install link (Action1 console > Deploy agent); empty during first tests\n'
             'ACTION1_URL=\n'
+            '# Action1 installation token (INSTALLATION_TOKEN in the unattended install command)\n'
+            'ACTION1_TOKEN=\n'
             '# Wi-Fi networks, one line each: WIFI=<ssid>|<key>  (venue, office, setup hotspot)\n'
             '#WIFI=Station-Setup|change-me\n', encoding='utf-8')
         path.chmod(0o600)
@@ -93,7 +95,8 @@ def main():
 
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
     config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
-                  action1_url=sec.get('ACTION1_URL', ''), wifi=sec['WIFI'])
+                  action1_url=sec.get('ACTION1_URL', ''), action1_token=sec.get('ACTION1_TOKEN', ''),
+                  wifi=sec['WIFI'])
 
     # Windows Setup turns every non-ASCII character into "?" when it copies the answer file to
     # C:\Windows\Panther: the embedded files are carried as base64 of their UTF-8 bytes.
