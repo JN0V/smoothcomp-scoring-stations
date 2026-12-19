@@ -6,6 +6,13 @@
 # Smoothcomp sessions are kept: stations are signed in with generic accounts by default.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+# Real screen pixels (no blurry scaling), and text sized from the screen height so it reads from afar.
+Add-Type -Namespace ScoringStation -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[ScoringStation.Dpi]::SetProcessDPIAware() | Out-Null
+$ScreenHeight = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+function New-Font([double]$fraction, [string]$style = 'Bold') {
+    New-Object System.Drawing.Font 'Segoe UI', ([float]($ScreenHeight * $fraction)), ([System.Drawing.FontStyle]$style), ([System.Drawing.GraphicsUnit]::Pixel)
+}
 $Folder = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Local = Join-Path $env:LOCALAPPDATA 'ScoringStation'
 New-Item -ItemType Directory -Path $Local -Force | Out-Null
@@ -93,20 +100,20 @@ if (-not $state) {
     $wait.BackColor = [System.Drawing.Color]::DarkOrange
     $msg = New-Object System.Windows.Forms.Label
     $msg.Dock = 'Fill'; $msg.TextAlign = 'MiddleCenter'; $msg.ForeColor = 'White'
-    $msg.Font = New-Object System.Drawing.Font 'Segoe UI', 32, 'Bold'
+    $msg.Font = New-Font 0.075
     $msg.Text = $T.setup_running
     # A real-looking button: blue, centred, with a white frame, on an orange band.
     $band = New-Object System.Windows.Forms.Panel
-    $band.Dock = 'Bottom'; $band.Height = 200; $band.Visible = $false
+    $band.Dock = 'Bottom'; $band.Height = [int]($ScreenHeight * 0.2); $band.Visible = $false
     $wifiButton = New-Object System.Windows.Forms.Button
     $wifiButton.Text = [char]0x25B6 + '  ' + $T.choose_wifi
-    $wifiButton.Size = New-Object System.Drawing.Size 760, 130
-    $wifiButton.Font = New-Object System.Drawing.Font 'Segoe UI', 28, 'Bold'
+    $wifiButton.Size = New-Object System.Drawing.Size ([int]($ScreenHeight * 0.9)), ([int]($ScreenHeight * 0.13))
+    $wifiButton.Font = New-Font 0.05
     $wifiButton.FlatStyle = 'Flat'; $wifiButton.FlatAppearance.BorderSize = 6
     $wifiButton.FlatAppearance.BorderColor = [System.Drawing.Color]::White
     $wifiButton.BackColor = [System.Drawing.Color]::FromArgb(0, 95, 184); $wifiButton.ForeColor = 'White'
     $wifiButton.Cursor = [System.Windows.Forms.Cursors]::Hand
-    $band.Add_Resize({ $wifiButton.Left = [int](($band.Width - $wifiButton.Width) / 2); $wifiButton.Top = 20 })
+    $band.Add_Resize({ $wifiButton.Left = [int](($band.Width - $wifiButton.Width) / 2); $wifiButton.Top = [int](($band.Height - $wifiButton.Height) / 2) })
     $band.Controls.Add($wifiButton)
     $wifiButton.Add_Click({ $wait.TopMost = $false; Start-Process 'ms-availablenetworks:' })
     $wait.Controls.Add($msg); $wait.Controls.Add($band)
@@ -143,7 +150,7 @@ if ($IsStation -and -not $scoreboard) {
     $busy.BackColor = [System.Drawing.Color]::DarkOrange
     $busyText = New-Object System.Windows.Forms.Label
     $busyText.Dock = 'Fill'; $busyText.TextAlign = 'MiddleCenter'; $busyText.ForeColor = 'White'
-    $busyText.Font = New-Object System.Drawing.Font 'Segoe UI', 32, 'Bold'
+    $busyText.Font = New-Font 0.075
     $busyText.Text = $T.installing_scoreboard
     $busy.Controls.Add($busyText); $busy.Show(); $busy.Activate()
     [System.Windows.Forms.Application]::DoEvents()
@@ -182,10 +189,10 @@ $form = New-Object System.Windows.Forms.Form
 $form.WindowState = 'Maximized'; $form.FormBorderStyle = 'None'; $form.TopMost = $true
 $text = New-Object System.Windows.Forms.Label
 $text.Dock = 'Fill'; $text.TextAlign = 'MiddleCenter'; $text.ForeColor = 'White'
-$text.Font = New-Object System.Drawing.Font 'Segoe UI', 28, 'Bold'
+$text.Font = New-Font 0.075
 $button = New-Object System.Windows.Forms.Button
-$button.Text = 'OK'; $button.Dock = 'Bottom'; $button.Height = 90
-$button.Font = New-Object System.Drawing.Font 'Segoe UI', 24; $button.BackColor = 'White'
+$button.Text = 'OK'; $button.Dock = 'Bottom'; $button.Height = [int]($ScreenHeight * 0.12)
+$button.Font = New-Font 0.05; $button.BackColor = 'White'
 $button.Add_Click({ $form.Close() })
 if ($problems.Count -eq 0) {
     $form.BackColor = [System.Drawing.Color]::ForestGreen
@@ -194,7 +201,7 @@ if ($problems.Count -eq 0) {
     $auto.Add_Tick({ $form.Close() }); $auto.Start()
 } else {
     $form.BackColor = [System.Drawing.Color]::Firebrick
-    $text.Font = New-Object System.Drawing.Font 'Segoe UI', 22, 'Bold'
+    $text.Font = New-Font 0.04
     $text.Text = ($T.problem -f $env:COMPUTERNAME) + "`n`n" + ($problems -join "`n") + "`n`n" + $T.try_first
 }
 $form.Controls.Add($text); $form.Controls.Add($button)
