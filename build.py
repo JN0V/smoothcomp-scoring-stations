@@ -12,7 +12,7 @@ Examples:
   ./build.py --profile profiles/example --forced-name SPARE-1 --edition home
   ./build.py --profile ~/Drive/org/stations-profile --output /media/usb/autounattend.xml
 """
-import argparse, base64, json, os, secrets, string, sys, xml.dom.minidom
+import argparse, base64, json, os, secrets, string, subprocess, sys, xml.dom.minidom
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -99,7 +99,7 @@ def main():
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
     config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
                   action1_url=sec.get('ACTION1_URL', ''), action1_token=sec.get('ACTION1_TOKEN', ''),
-                  wifi=sec['WIFI'])
+                  wifi=sec['WIFI'], update_url=profile.get('update_url', ''))
 
     # Windows Setup turns every non-ASCII character into "?" when it copies the answer file to
     # C:\Windows\Panther: the embedded files are carried as base64 of their UTF-8 bytes.
@@ -118,6 +118,13 @@ def main():
         if len(data) > 200_000:
             sys.exit(f'{logo} is {len(data) // 1000} kB: keep it under 200 kB (about 600 px wide is plenty).')
         blocks.append(f'    <File name="logo.png" binary="1">{base64.b64encode(data).decode()}</File>')
+    # Scripts version, compared with the latest published release by the station.
+    try:
+        version = subprocess.run(['git', 'describe', '--tags', '--always', '--dirty'], cwd=WINDOWS.parent,
+                                 capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        version = 'unknown'
+    blocks.append(embedded('version.txt', version + chr(10)))
     for fname, data in (('public.json', public), ('config.json', config)):
         blocks.append(embedded(fname, json.dumps(data, ensure_ascii=False, indent=2) + chr(10)))
 

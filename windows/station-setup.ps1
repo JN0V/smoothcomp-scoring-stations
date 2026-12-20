@@ -213,6 +213,43 @@ for ($i = 0; $i -lt $tries; $i++) {
 }
 Set-Step 'internet' $online $(if ($online) { '' } elseif (-not $wifiAdapter) { 'no Internet access, and no working Wi-Fi card (driver missing?): use a network cable or a USB-Ethernet adapter' } else { 'no Internet access' })
 
+# 5b. Station scripts: the latest published release, so installed PCs get fixes without being
+#     reinstalled and the answer file only changes with its secrets. Only a release published on
+#     the project's GitHub page counts (not every change), only the known script files are taken,
+#     and each must match the SHA-256 listed in the release manifest. Applies at the next restart.
+$updatable = 'station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'strings.json'
+$versionFile = Join-Path $Folder 'version.txt'
+$current = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '' }
+if ($online -and $Config.update_url) {
+    try {
+        $staging = Join-Path $env:TEMP 'station-update'
+        Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $staging -Force | Out-Null
+        Get-File ($Config.update_url + 'release.json') (Join-Path $staging 'release.json')
+        $release = Get-Content (Join-Path $staging 'release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($release.version -and $release.version -ne $current) {
+            foreach ($f in $updatable) {
+                $expected = $release.files.$f
+                if (-not $expected) { throw "release $($release.version) lacks $f" }
+                Get-File ($Config.update_url + $f) (Join-Path $staging $f)
+                $hash = (Get-FileHash (Join-Path $staging $f) -Algorithm SHA256).Hash
+                if ($hash -ne $expected) { throw "$f does not match the release manifest" }
+            }
+            # Windows PowerShell 5.1 reads a script without byte order mark as ANSI: rewrite in UTF-8 with BOM.
+            $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+            foreach ($f in $updatable) {
+                $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $staging $f))).TrimStart([char]0xFEFF)
+                [IO.File]::WriteAllText((Join-Path $Folder $f), $text, $utf8Bom)
+            }
+            Set-Content -Path $versionFile -Value $release.version -Encoding ASCII
+            Write-Log "Station scripts updated: $current -> $($release.version) (active at the next restart)"
+            $current = $release.version
+        }
+        Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+    } catch { Write-Log "Station scripts update skipped: $_" }
+}
+$State['scripts_version'] = $current
+
 # Some PCs leave the factory with a wrong clock (seen: 2024 on a PC set up in 2026): downloads
 # then fail on "certificate not yet valid". Force a time sync as soon as Internet is there.
 if ($online) {

@@ -94,6 +94,13 @@ random administrator password on first use.
 - **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. Any other network is picked at the first sign-in: while the setup waits for Internet, the orange screen offers the Windows network list (OOBE itself stays silent). A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
 - **Updates through Action1, not during setup.** Setup stays short (a phone hotspot cannot take gigabytes). Windows never restarts with the station account signed in, active hours run 7:00-23:00, update notifications are hidden, and feature updates wait 180 days (Pro). Action1 installs updates at maintenance time; refreshing the Windows ISO two or three times a year keeps new installs close to current.
 - **Firefox, not Chrome.** Chrome ignores start page, home page and search engine policies on a PC that is neither domain-joined nor enrolled in Chrome Browser Cloud Management, and Europe's search engine choice screen cannot be skipped. Firefox ESR applies `policies.json` on any PC: start page, Google as search engine, Smoothcomp bookmarks, no account, no telemetry. Chromium is ruled out: no automatic updates on Windows. Edge is uninstalled (allowed in the EEA); WebView2 stays.
+- **Scripts update themselves from published releases.** At every boot a station compares its
+  scripts version with the latest GitHub release of this repository (`update_url` in the profile)
+  and, if it differs, downloads the four script files, checks each against the SHA-256 in the
+  release manifest, and uses them from the next restart. Only a deliberate release counts, not
+  every commit: `./release.py --notes "..."` once a change has been tested on one PC. The answer
+  file therefore only changes with its secrets or the organization's roles and stations; the
+  repository is public, and holds no secret.
 - **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
   administrators only; the station account reads `public.json`.
 
