@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the volunteer's guide (PDF): prepare the USB key, install a station.
+"""Build the setup guide (PDF): prepare the USB key, install a station.
 
 Usage: tools/volunteer_guide.py --profile <dir> [--output guide.pdf]
 
@@ -23,15 +23,15 @@ ORANGE, GREEN, RED, NAVY, BLUE = (255, 140, 0), (34, 139, 34), (178, 34, 34), (1
 TEXT = {
     'fr': {
         'title': "Préparer une clé USB et installer un poste de scoring",
-        'intro': "Fiche pour un bénévole {org}. Une demi-heure pour la clé, puis environ 45 minutes par PC, "
+        'intro': "Fiche pour la personne de {org} qui prépare les PC. Une demi-heure pour la clé, puis environ 45 minutes par PC, "
                  "surtout de l'attente. Aucune connaissance technique n'est nécessaire.",
         'need': "Il vous faut",
         'need_items': [
             "un PC sous Windows pour préparer la clé ;",
             "une clé USB de 16 Go ou plus, qui sera entièrement effacée ;",
-            "le fichier <b>autounattend.xml</b>, dans le coffre {org} de Proton Pass (élément "
-            "« PC scoring — fichier d'installation »). Prenez-le à chaque fois dans le coffre : c'est "
-            "toujours la dernière version. Il contient des mots de passe : ne le transférez pas.",
+            "le fichier <b>autounattend.xml</b>, à télécharger avec le lien Proton Drive qu'on vous a "
+            "donné. Reprenez-le à ce lien à chaque nouvelle clé : c'est toujours la dernière version. "
+            "Il contient des mots de passe : ne le transférez pas et ne le laissez pas dans un dossier partagé.",
         ],
         'warning': "La clé terminée efface le PC sur lequel on la démarre, sans rien demander. "
                    "Collez-lui une étiquette « EFFACE LE PC » et rangez-la avec le matériel.",
@@ -53,7 +53,7 @@ TEXT = {
         'part2': "2. Installer un PC",
         'steps2': [
             ("Branchez le chargeur et Internet", "Câble réseau, ou partage de connexion d'un "
-             "téléphone nommé <b>{prep}</b>, avec le mot de passe du coffre Proton Pass : le PC s'y "
+             "téléphone nommé <b>{prep}</b>, avec le mot de passe qu'on vous a communiqué : le PC s'y "
              "connecte seul. L'installation télécharge plusieurs centaines de Mo : préférez un forfait "
              "généreux.", None),
             ("Démarrez sur la clé", "Clé branchée, allumez le PC en appuyant plusieurs fois sur "
@@ -83,14 +83,15 @@ TEXT = {
     },
     'en': {
         'title': "Prepare a USB key and install a scoring station",
-        'intro': "Guide for a {org} volunteer. Half an hour for the key, then about 45 minutes per PC, "
+        'intro': "Guide for the {org} person who prepares the PCs. Half an hour for the key, then about 45 minutes per PC, "
                  "mostly waiting. No technical knowledge needed.",
         'need': "You need",
         'need_items': [
             "a Windows PC to prepare the key;",
             "a USB key of 16 GB or more, which will be wiped;",
-            "the file <b>autounattend.xml</b>, from the {org} password vault. Take it from the vault "
-            "every time: it is always the latest version. It holds passwords: do not forward it.",
+            "the file <b>autounattend.xml</b>, from the private download link you were given. Take it "
+            "from that link for every new key: it is always the latest version. It holds passwords: do "
+            "not forward it or leave it in a shared folder.",
         ],
         'warning': "The finished key wipes the PC it starts, without asking. Label it \"WIPES THE PC\" "
                    "and keep it with the equipment.",
@@ -111,7 +112,7 @@ TEXT = {
         'part2': "2. Install a PC",
         'steps2': [
             ("Plug in the charger and Internet", "Network cable, or a phone hotspot named <b>{prep}</b> "
-             "with the password from the vault: the PC joins it by itself. Setup downloads several hundred "
+             "with the password you were given: the PC joins it by itself. Setup downloads several hundred "
              "MB: prefer a generous data plan.", None),
             ("Start from the key", "With the key in, switch the PC on while pressing <b>Esc</b> several "
              "times, then <b>F9</b> (HP PCs). Choose the USB key.", 'keys'),

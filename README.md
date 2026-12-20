@@ -37,7 +37,7 @@ before each competition to open Firefox on that competition's page.
 | `profiles/example/` | Example organization profile |
 | `docs/prepare-usb-key.md` | Preparing an installation key (Windows or Linux) |
 
-## Volunteer's guide
+## Setup guide
 
 `tools/volunteer_guide.py --profile <dir> --contact <name>` builds an illustrated PDF in the
 profile's language: preparing the USB key with Microsoft's tool, then installing a station. The
