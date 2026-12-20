@@ -86,6 +86,24 @@ function Get-DisplayUrl {
     "https://$eventHost/$lang/event/$eventId/schedule/matches?catid=$($pick.CatId)&tvmode=1&listView=full"
 }
 
+# Smoothcomp's cookie banner: nobody is there to answer it, and its answer is kept in a cookie
+# encrypted by Smoothcomp, which cannot be set in advance. It is hidden instead, in every Firefox
+# profile of the account (the profile only exists once Firefox has run). Returns $true when a
+# profile got the file, as Firefox reads it at start only.
+function Install-UserContent {
+    $css = "@-moz-document domain(smoothcomp.com) { #cookieSnackbar, .cookie-wrapper { display: none !important; } }`r`n"
+    $added = $false
+    foreach ($dir in Get-ChildItem "$env:APPDATA\Mozilla\Firefox\Profiles" -Directory -ErrorAction SilentlyContinue) {
+        $file = Join-Path $dir.FullName 'chrome\userContent.css'
+        if ((Test-Path $file) -and (Get-Content $file -Raw) -eq $css) { continue }
+        New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
+        Set-Content -Path $file -Value $css -NoNewline -Encoding UTF8
+        Write-Log "cookie banner hidden in profile $($dir.Name)"
+        $added = $true
+    }
+    return $added
+}
+
 function Start-Display {
     $firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
     $shown = ''
@@ -99,8 +117,17 @@ function Start-Display {
                 $running | Stop-Process -Force -ErrorAction SilentlyContinue
                 Start-Sleep -Seconds 2
                 # Kiosk: full screen, no browser bars. Alt+F4 closes it; the agent opens it again.
+                Install-UserContent | Out-Null
                 Start-Process $firefox -ArgumentList '--kiosk', $url
                 $shown = $url
+                # First start of Firefox on this PC: its profile is created now; once it is, hide
+                # the cookie banner and start again.
+                Start-Sleep -Seconds 20
+                if (Install-UserContent) {
+                    Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+                    Start-Sleep -Seconds 2
+                    Start-Process $firefox -ArgumentList '--kiosk', $url
+                }
             }
         } catch { Write-Log "display: $_" }
         Start-Sleep -Seconds 300

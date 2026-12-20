@@ -301,6 +301,10 @@ $policies = @{ policies = [ordered]@{
         'browser.translations.enable' = @{ Value = $false; Status = 'locked' }
         # Display stations restart Firefox on a new session of the day: no "restore session" page.
         'browser.sessionstore.resume_from_crash' = @{ Value = $false; Status = 'locked' }
+        # Nor the "restore previous tabs?" bar shown after Firefox was closed.
+        'browser.startup.couldRestoreSession.count' = @{ Value = -1; Status = 'locked' }
+        # Lets role-agent.ps1 hide Smoothcomp's cookie banner on display stations (userContent.css).
+        'toolkit.legacyUserProfileCustomizations.stylesheets' = @{ Value = $true; Status = 'locked' }
     }
     OfferToSaveLogins = $false; PasswordManagerEnabled = $false
     AutofillAddressEnabled = $false; AutofillCreditCardEnabled = $false
