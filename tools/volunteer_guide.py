@@ -34,7 +34,8 @@ TEXT = {
             "Il contient des mots de passe : ne le transférez pas et ne le laissez pas dans un dossier partagé.",
         ],
         'warning': "La clé terminée efface le PC sur lequel on la démarre, sans rien demander. "
-                   "Collez-lui une étiquette « EFFACE LE PC » et rangez-la avec le matériel.",
+                   "Collez-lui une étiquette « Préparation PC », ne la laissez jamais branchée sur un PC "
+                   "en service, et rangez-la avec le matériel.",
         'part1': "1. Préparer la clé (une seule fois)",
         'steps1': [
             ("Téléchargez l'outil de Microsoft", "Sur le PC Windows, ouvrez "
@@ -93,8 +94,8 @@ TEXT = {
             "from that link for every new key: it is always the latest version. It holds passwords: do "
             "not forward it or leave it in a shared folder.",
         ],
-        'warning': "The finished key wipes the PC it starts, without asking. Label it \"WIPES THE PC\" "
-                   "and keep it with the equipment.",
+        'warning': "The finished key wipes the PC it starts, without asking. Label it \"PC setup\", never "
+                   "leave it in a PC in use, and keep it with the equipment.",
         'part1': "1. Prepare the key (once)",
         'steps1': [
             ("Download Microsoft's tool", "On the Windows PC, open "
