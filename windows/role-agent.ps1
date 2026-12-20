@@ -111,6 +111,8 @@ function Install-UserContent {
 $Firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
 $Shown = ''
 function Update-Display {
+    # Taskbar hidden: it would show over the TV view whenever Firefox loses the focus.
+    [ScoringStation.Placement]::AutoHideTaskbar()
     $url = Get-DisplayUrl
     if (-not $url) { $url = $Public.default_start_url }
     $running = Get-Process firefox -ErrorAction SilentlyContinue
@@ -329,6 +331,18 @@ namespace ScoringStation {
       ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004); ShowWindow(h, 3);
     }
     public static void Maximize(IntPtr h) { ShowWindow(h, 3); }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct APPBARDATA {
+      public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam;
+    }
+    [DllImport("shell32.dll")] static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    // Taskbar set to hide itself (as in Settings > Personalization > Taskbar), at once.
+    public static void AutoHideTaskbar() {
+      var data = new APPBARDATA(); data.cbSize = Marshal.SizeOf(data);
+      data.hWnd = FindWindow("Shell_TrayWnd", null); data.lParam = (IntPtr)1;   // ABS_AUTOHIDE
+      SHAppBarMessage(0x0000000A, ref data);                                       // ABM_SETSTATE
+    }
   }
 }
 '@
