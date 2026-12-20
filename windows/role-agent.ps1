@@ -222,7 +222,9 @@ function Update-Sound {
         if ([ScoringStation.Audio]::DefaultOutput() -ne $id) { [ScoringStation.Audio]::SetDefault($id) }
     }
     [ScoringStation.Audio]::FullVolume()
-    $now = if ($tv) { "TV: $(($tv -split '\|', 2)[1])" } else { 'no TV output: laptop speakers' }
+    $now = if ($tv) { "TV: $(($tv -split '\|', 2)[1])" } else {
+        "no TV output: laptop speakers (outputs: $((([ScoringStation.Audio]::Outputs() | ForEach-Object { ($_ -split '\|', 2)[1] }) -join ', ')))"
+    }
     if ($now -ne $script:LastSound) { Write-Log "sound: $now, full volume"; $script:LastSound = $now }
 }
 
@@ -292,7 +294,10 @@ function Update-Screens {
         $code = [ScoringStation.Screens]::Topology($topology)
         Write-Log "screens: TV plugged in, $(if ($topology -eq 8) { 'TV only' } else { 'extended' }) (code $code)"
         if ($Role -eq 'display') { Write-Log 'lid: do nothing'; Set-Lid 0 }
-        if ($Role -eq 'scoreboard') { $script:SpectatorWanted = $true; $script:SpectatorSince = Get-Date }
+        Start-Sleep -Seconds 3
+        $list = [Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.Bounds.Width)x$($_.Bounds.Height)$(if ($_.Primary) { ' (main)' })" }
+        Write-Log "screens: $($list -join ', ')"
+        if ($Role -eq 'scoreboard') { $script:SpectatorWanted = $true; $script:SpectatorSince = Get-Date; $script:SpectatorStep = '' }
     } else {
         Write-Log 'screens: no TV'
         if ($Role -eq 'display') { Write-Log 'lid: shut down'; Set-Lid 3 }
@@ -301,60 +306,107 @@ function Update-Screens {
 }
 
 # --- Head judge: spectator view on the TV ---------------------------------------------------------
-# The Scoreboard puts its spectator view on the second screen, once Window > Create Spectator View
-# is chosen in its menu. Done once each time a TV is plugged in, as soon as the Scoreboard is open.
-# It goes through UI Automation, as a screen reader would: no mouse move and no click. Opening the
-# menu does take the keyboard for half a second, so it is only done when nobody has touched the
-# keyboard or mouse for 20 seconds, never while the judge is typing. Not done again if the judge
-# closes the view.
+# Each time a TV is plugged in, once the Scoreboard is open:
+#   1. the judge's window goes back to the laptop screen if it opened on the TV (it reopens where it
+#      was last, possibly with another screen layout), maximized;
+#   2. Window > Create Spectator View, unless the view is already there: the Scoreboard puts it on
+#      the other screen;
+#   3. Window > Maximize Spectator Window.
+# The menu is used through UI Automation, as a screen reader would: no mouse move and no click.
+# Opening the menu does take the keyboard for half a second, so it is only done when nobody has
+# touched the keyboard or mouse for 20 seconds, never while the judge is typing. Not done again if
+# the judge closes the view.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace ScoringStation {
+  public static class Placement {
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    // Restore, move to (x, y) keeping its size, then maximize on that screen.
+    public static void MaximizeAt(IntPtr h, int x, int y) {
+      ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004); ShowWindow(h, 3);
+    }
+  }
+}
+'@
+
 $LastSpectatorNote = ''
 function Write-SpectatorNote([string]$text) {
     # Logged once per change, not every 30 s.
     if ($text -ne $script:LastSpectatorNote) { Write-Log "spectator view: $text"; $script:LastSpectatorNote = $text }
 }
-function Invoke-SpectatorView {
-    $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
-    $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    if (-not $main) { Write-SpectatorNote 'waiting for the Scoreboard to open'; return $false }
-    $titles = @([ScoringStation.Screens]::WindowTitles(@($procs | ForEach-Object Id)))
-    if ($titles.Count -ge 2) { Write-SpectatorNote "already open (windows: $($titles -join ' | '))"; return $true }
-    if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { Write-SpectatorNote 'waiting for 20 s without keyboard or mouse use'; return $false }
+
+function Invoke-ScoreboardMenu([IntPtr]$window, [string]$itemName) {
+    # Window > <item>. Returns 'done', 'greyed' or 'missing'.
     $A = [Windows.Automation.AutomationElement]
     $tree = [Windows.Automation.TreeScope]
     $isItem = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)
-    $menu = $A::FromHandle($main.MainWindowHandle).FindAll($tree::Descendants, $isItem) |
-        Where-Object { $_.Current.Name -eq 'Window' } | Select-Object -First 1
+    $items = @($A::FromHandle($window).FindAll($tree::Descendants, $isItem))
+    $menu = $items | Where-Object { $_.Current.Name -eq 'Window' } | Select-Object -First 1
     if (-not $menu) {
-        $names = @($A::FromHandle($main.MainWindowHandle).FindAll($tree::Descendants, $isItem) | ForEach-Object { $_.Current.Name })
-        Write-SpectatorNote "no Window menu in '$($titles -join ' | ')' (menu items seen: $($names -join ', '))"
-        return $false
+        Write-SpectatorNote "no Window menu (menu items seen: $(($items | ForEach-Object { $_.Current.Name }) -join ', '))"
+        return 'missing'
     }
     $expand = $menu.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
     $expand.Expand(); Start-Sleep -Milliseconds 400
     $item = $A::RootElement.FindAll($tree::Descendants, $isItem) |
-        Where-Object { $_.Current.Name -like 'Create Spectator*' } | Select-Object -First 1
+        Where-Object { $_.Current.Name -like "$itemName*" } | Select-Object -First 1
     if ($item -and $item.Current.IsEnabled) {
         $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-        Write-Log 'spectator view: created'
-        return $true
+        return 'done'
     }
     try { $expand.Collapse() } catch { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
-    Write-SpectatorNote $(if ($item) { 'Create Spectator View greyed out, will try again' } else { 'Create Spectator View not found in the Window menu' })
-    return $false
+    if ($item) { return 'greyed' }
+    Write-SpectatorNote "$itemName not found in the Window menu"
+    return 'missing'
 }
 
+$SpectatorStep = ''
 function Update-Spectator {
     if (-not $script:SpectatorWanted) { return }
-    if (Invoke-SpectatorView) { $script:SpectatorWanted = $false }
-    elseif (((Get-Date) - $script:SpectatorSince).TotalMinutes -gt 30) {
-        Write-Log 'spectator view: not created after 30 minutes, given up until the TV is plugged in again'
-        $script:SpectatorWanted = $false
+    if (((Get-Date) - $script:SpectatorSince).TotalMinutes -gt 30) {
+        Write-SpectatorNote "given up after 30 minutes at step '$script:SpectatorStep', until the TV is plugged in again"
+        $script:SpectatorWanted = $false; return
+    }
+    $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
+    $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    if (-not $main) { Write-SpectatorNote 'waiting for the Scoreboard to open'; return }
+    $titles = @([ScoringStation.Screens]::WindowTitles(@($procs | ForEach-Object Id)))
+    if (-not $script:SpectatorStep) { $script:SpectatorStep = 'place' }
+
+    if ($script:SpectatorStep -eq 'place') {
+        # The main screen always starts at (0, 0) of the desktop. (Screen.PrimaryScreen and
+        # AllScreens are read once per process and would miss later changes; FromHandle is live.)
+        if (-not [Windows.Forms.Screen]::FromHandle($main.MainWindowHandle).Primary) {
+            [ScoringStation.Placement]::MaximizeAt($main.MainWindowHandle, 50, 50)
+            Write-Log 'spectator view: judge window moved back to the laptop screen'
+        }
+        $script:SpectatorStep = if ($titles.Count -ge 2) { 'maximize' } else { 'create' }
+    }
+    if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { Write-SpectatorNote "step '$script:SpectatorStep': waiting for 20 s without keyboard or mouse use"; return }
+
+    if ($script:SpectatorStep -eq 'create') {
+        if ($titles.Count -ge 2) { $script:SpectatorStep = 'maximize' }
+        else {
+            switch (Invoke-ScoreboardMenu $main.MainWindowHandle 'Create Spectator') {
+                'done' { Write-Log 'spectator view: created'; $script:SpectatorStep = 'maximize'; return }   # maximized next time, once open
+                'greyed' { Write-SpectatorNote 'Create Spectator View greyed out, will try again'; return }
+                default { return }
+            }
+        }
+    }
+    if ($script:SpectatorStep -eq 'maximize') {
+        switch (Invoke-ScoreboardMenu $main.MainWindowHandle 'Maximize Spectator') {
+            'done' { Write-Log "spectator view: maximized (windows: $($titles -join ' | '))"; $script:SpectatorWanted = $false; $script:SpectatorStep = '' }
+            'greyed' { Write-SpectatorNote 'Maximize Spectator Window greyed out, will try again' }
+        }
     }
 }
 
-Write-Log "----- role agent started: $Role -----"
 Add-Type -AssemblyName System.Windows.Forms
+Write-Log "----- role agent started: $Role -----"
 # Every 10 s: screens and lid; every 30 s: sound and spectator view (head judges); every 5 minutes:
 # the page shown (display stations).
 $tick = 0
