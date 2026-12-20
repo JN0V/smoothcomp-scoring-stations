@@ -178,18 +178,20 @@ namespace ScoringStation {
     static IMMDeviceEnumerator Enumerator() {
       return (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
     }
-    // Active playback devices, as "id|friendly name".
+    // Active playback devices, as "id|friendly name|form factor" (9: HDMI or DisplayPort screen).
     public static string[] Outputs() {
       IMMDeviceCollection col; Enumerator().EnumAudioEndpoints(0, 1, out col);
       int n; col.GetCount(out n);
       var result = new string[n];
       var nameKey = new PropertyKey { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
+      var formKey = new PropertyKey { fmtid = new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), pid = 0 };
       for (int i = 0; i < n; i++) {
         IMMDevice dev; col.Item(i, out dev);
         string id; dev.GetId(out id);
         IPropertyStore store; dev.OpenPropertyStore(0, out store);
         PropVariant v; store.GetValue(ref nameKey, out v);
-        result[i] = id + "|" + Marshal.PtrToStringUni(v.pointer);
+        PropVariant ff; store.GetValue(ref formKey, out ff);
+        result[i] = id + "|" + Marshal.PtrToStringUni(v.pointer) + "|" + (ff.vt == 19 ? ff.pointer.ToInt64() & 0xFFFFFFFF : -1);
       }
       return result;
     }
@@ -214,17 +216,15 @@ namespace ScoringStation {
 
 $LastSound = ''
 function Update-Sound {
-    # The TV may be plugged in after sign-in, and someone may turn the sound down.
-    $tv = [ScoringStation.Audio]::Outputs() | Where-Object { ($_ -split '\|', 2)[1] -match 'HDMI|DisplayPort|TV|Display Audio|NVIDIA High Definition|AMD High Definition' } |
-        Select-Object -First 1
-    if ($tv) {
-        $id = ($tv -split '\|', 2)[0]
-        if ([ScoringStation.Audio]::DefaultOutput() -ne $id) { [ScoringStation.Audio]::SetDefault($id) }
-    }
+    # The TV may be plugged in after sign-in, and someone may turn the sound down. A TV is an output
+    # of form factor 9 (sound sent through HDMI or DisplayPort), whatever its name in Windows'
+    # language ("Son Intel(R) pour écrans", "NVIDIA High Definition Audio"...).
+    $outputs = @([ScoringStation.Audio]::Outputs() | ForEach-Object {
+        $id, $name, $form = $_ -split '\|', 3; [pscustomobject]@{ Id = $id; Name = $name; Form = [int]$form } })
+    $tv = $outputs | Where-Object { $_.Form -eq 9 -or $_.Name -match 'HDMI|DisplayPort' } | Select-Object -First 1
+    if ($tv -and [ScoringStation.Audio]::DefaultOutput() -ne $tv.Id) { [ScoringStation.Audio]::SetDefault($tv.Id) }
     [ScoringStation.Audio]::FullVolume()
-    $now = if ($tv) { "TV: $(($tv -split '\|', 2)[1])" } else {
-        "no TV output: laptop speakers (outputs: $((([ScoringStation.Audio]::Outputs() | ForEach-Object { ($_ -split '\|', 2)[1] }) -join ', ')))"
-    }
+    $now = if ($tv) { "TV: $($tv.Name)" } else { "no TV output: laptop speakers (outputs: $(($outputs | ForEach-Object Name) -join ', '))" }
     if ($now -ne $script:LastSound) { Write-Log "sound: $now, full volume"; $script:LastSound = $now }
 }
 
@@ -254,13 +254,13 @@ namespace ScoringStation {
       return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
-    // Titles of the visible, titled top-level windows of these processes.
+    // Visible, titled top-level windows of these processes, as "handle|title".
     public static string[] WindowTitles(int[] pids) {
       var titles = new System.Collections.ArrayList();
       EnumWindows((h, l) => { int pid; GetWindowThreadProcessId(h, out pid);
         int len = GetWindowTextLength(h);
         if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(h) && len > 0) {
-          var sb = new System.Text.StringBuilder(len + 1); GetWindowText(h, sb, len + 1); titles.Add(sb.ToString());
+          var sb = new System.Text.StringBuilder(len + 1); GetWindowText(h, sb, len + 1); titles.Add(h.ToInt64() + "|" + sb.ToString());
         }
         return true; }, IntPtr.Zero);
       return (string[])titles.ToArray(typeof(string));
@@ -328,6 +328,7 @@ namespace ScoringStation {
     public static void MaximizeAt(IntPtr h, int x, int y) {
       ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004); ShowWindow(h, 3);
     }
+    public static void Maximize(IntPtr h) { ShowWindow(h, 3); }
   }
 }
 '@
@@ -371,37 +372,43 @@ function Update-Spectator {
         $script:SpectatorWanted = $false; return
     }
     $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
-    $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    if (-not $main) { Write-SpectatorNote 'waiting for the Scoreboard to open'; return }
-    $titles = @([ScoringStation.Screens]::WindowTitles(@($procs | ForEach-Object Id)))
+    # The judge's window is titled "Smoothcomp v1.21.0", the spectator view "Smoothcomp".
+    $windows = @([ScoringStation.Screens]::WindowTitles(@($procs | ForEach-Object Id)) | ForEach-Object {
+        $h, $t = $_ -split '\|', 2; [pscustomobject]@{ Handle = [IntPtr][long]$h; Title = $t } })
+    $judge = $windows | Where-Object { $_.Title -match '^Smoothcomp v' } | Select-Object -First 1
+    $spectator = $windows | Where-Object { $_.Title -notmatch '^Smoothcomp v' } | Select-Object -First 1
+    if (-not $judge) { Write-SpectatorNote "waiting for the Scoreboard to open (windows: $(($windows | ForEach-Object Title) -join ' | '))"; return }
     if (-not $script:SpectatorStep) { $script:SpectatorStep = 'place' }
 
     if ($script:SpectatorStep -eq 'place') {
         # The main screen always starts at (0, 0) of the desktop. (Screen.PrimaryScreen and
         # AllScreens are read once per process and would miss later changes; FromHandle is live.)
-        if (-not [Windows.Forms.Screen]::FromHandle($main.MainWindowHandle).Primary) {
-            [ScoringStation.Placement]::MaximizeAt($main.MainWindowHandle, 50, 50)
+        if (-not [Windows.Forms.Screen]::FromHandle($judge.Handle).Primary) {
+            [ScoringStation.Placement]::MaximizeAt($judge.Handle, 50, 50)
             Write-Log 'spectator view: judge window moved back to the laptop screen'
         }
-        $script:SpectatorStep = if ($titles.Count -ge 2) { 'maximize' } else { 'create' }
+        $script:SpectatorStep = 'create'
     }
+    if ($script:SpectatorStep -eq 'create' -and $spectator) { $script:SpectatorStep = 'maximize' }
     if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { Write-SpectatorNote "step '$script:SpectatorStep': waiting for 20 s without keyboard or mouse use"; return }
 
     if ($script:SpectatorStep -eq 'create') {
-        if ($titles.Count -ge 2) { $script:SpectatorStep = 'maximize' }
-        else {
-            switch (Invoke-ScoreboardMenu $main.MainWindowHandle 'Create Spectator') {
-                'done' { Write-Log 'spectator view: created'; $script:SpectatorStep = 'maximize'; return }   # maximized next time, once open
-                'greyed' { Write-SpectatorNote 'Create Spectator View greyed out, will try again'; return }
-                default { return }
-            }
+        switch (Invoke-ScoreboardMenu $judge.Handle 'Create Spectator') {
+            'done' { Write-Log 'spectator view: created'; $script:SpectatorStep = 'maximize' }   # maximized next time, once open
+            'greyed' { Write-SpectatorNote 'Create Spectator View greyed out, will try again' }
         }
+        return
     }
     if ($script:SpectatorStep -eq 'maximize') {
-        switch (Invoke-ScoreboardMenu $main.MainWindowHandle 'Maximize Spectator') {
-            'done' { Write-Log "spectator view: maximized (windows: $($titles -join ' | '))"; $script:SpectatorWanted = $false; $script:SpectatorStep = '' }
-            'greyed' { Write-SpectatorNote 'Maximize Spectator Window greyed out, will try again' }
+        if (-not $spectator) { return }
+        $result = Invoke-ScoreboardMenu $judge.Handle 'Maximize Spectator'
+        if ($result -eq 'greyed') { Write-SpectatorNote 'Maximize Spectator Window greyed out, will try again'; return }
+        if ($result -ne 'done') {
+            # No menu reachable: maximize the window itself, on the screen where it is.
+            [ScoringStation.Placement]::Maximize($spectator.Handle)
         }
+        Write-Log "spectator view: maximized ($(if ($result -eq 'done') { 'Window menu' } else { 'window maximized directly' }))"
+        $script:SpectatorWanted = $false; $script:SpectatorStep = ''
     }
 }
 
