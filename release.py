@@ -10,7 +10,7 @@ import argparse, datetime, hashlib, json, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-FILES = ['station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'strings.json']
+FILES = ['station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'role-agent.ps1', 'strings.json']
 
 
 def run(*cmd):

@@ -320,6 +320,12 @@ Register-KeepFocus $form
 
 # --- Launch the role's tool ------------------------------------------------------------------------
 if ($IsStation) {
+    # Roles whose work goes on in the background: displays (today's TV view, full screen) and
+    # head judges (sound on the TV at full volume).
+    if ($launch -in 'display', 'scoreboard') {
+        Start-Process conhost.exe -ArgumentList '--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', "`"$Folder\role-agent.ps1`"", '-Role', $launch
+    }
     switch ($launch) {
         'scoreboard' { if ($scoreboard) { Start-Process $scoreboard.FullName } }
         { $_ -in 'browser', 'chrome' } {   # 'chrome': former name, still accepted

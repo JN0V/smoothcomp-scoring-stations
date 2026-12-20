@@ -28,7 +28,7 @@ EDITION_KEYS = {
     'home': 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7',
     'pro': 'VK7JG-NPHTM-C97JM-9MPGT-3V66T',
 }
-SCRIPTS = ['station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'strings.json']
+SCRIPTS = ['station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'role-agent.ps1', 'strings.json']
 PROFILE_FILES = ['roles.csv', 'stations.csv']
 REQUIRED = ['organization', 'data_folder', 'language', 'windows_ui_language', 'input_locale',
             'timezone', 'edition', 'admin_account', 'station_account', 'default_start_url']
@@ -97,6 +97,7 @@ def main():
     output = args.output or CACHE_HOME / name / 'autounattend.xml'
 
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
+    public['smoothcomp_host'] = profile.get('smoothcomp_host', '')   # for the display stations
     config = dict(public, data_folder=profile['data_folder'], forced_name=args.forced_name or '',
                   action1_url=sec.get('ACTION1_URL', ''), action1_token=sec.get('ACTION1_TOKEN', ''),
                   wifi=sec['WIFI'], update_url=profile.get('update_url', ''))

@@ -217,7 +217,7 @@ Set-Step 'internet' $online $(if ($online) { '' } elseif (-not $wifiAdapter) { '
 #     reinstalled and the answer file only changes with its secrets. Only a release published on
 #     the project's GitHub page counts (not every change), only the known script files are taken,
 #     and each must match the SHA-256 listed in the release manifest. Applies at the next restart.
-$updatable = 'station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'strings.json'
+$updatable = 'station-setup.ps1', 'session-start.ps1', 'set-event.ps1', 'role-agent.ps1', 'strings.json'
 $versionFile = Join-Path $Folder 'version.txt'
 $current = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '' }
 if ($online -and $Config.update_url) {
@@ -295,7 +295,11 @@ $policies = @{ policies = [ordered]@{
     OverrideFirstRunPage = ''; OverridePostUpdatePage = ''
     # No terms-of-use notice at first start, no offer to translate pages.
     SkipTermsOfUse = $true; TranslateEnabled = $false
-    Preferences = @{ 'browser.translations.enable' = @{ Value = $false; Status = 'locked' } }
+    Preferences = @{
+        'browser.translations.enable' = @{ Value = $false; Status = 'locked' }
+        # Display stations restart Firefox on a new session of the day: no "restore session" page.
+        'browser.sessionstore.resume_from_crash' = @{ Value = $false; Status = 'locked' }
+    }
     OfferToSaveLogins = $false; PasswordManagerEnabled = $false
     AutofillAddressEnabled = $false; AutofillCreditCardEnabled = $false
     FirefoxHome = @{ SponsoredTopSites = $false; SponsoredPocket = $false; Pocket = $false }

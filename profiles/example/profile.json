@@ -9,5 +9,6 @@
   "admin_account": "station-admin",
   "station_account": "station",
   "default_start_url": "https://smoothcomp.com/en/auth/login",
-  "update_url": "https://github.com/JN0V/smoothcomp-scoring-stations/releases/latest/download/"
+  "update_url": "https://github.com/JN0V/smoothcomp-scoring-stations/releases/latest/download/",
+  "smoothcomp_host": ""
 }

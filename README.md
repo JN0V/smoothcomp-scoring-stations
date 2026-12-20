@@ -51,7 +51,8 @@ A profile is a folder, kept **outside** this repository (it is the organization'
 - `profile.json` — organization name, language of the on-screen messages, Windows UI
   language, keyboard, time zone, Windows edition, account names, default start page;
 - `roles.csv` — `name;label;launch;wifi`: one line per station. The computer name *is* the role
-  (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…). `launch` is `scoreboard`, `browser` (Firefox) or `none`.
+  (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…). `launch` is `scoreboard` (Smoothcomp Scoreboard; the sound goes to the TV at full volume), `browser`
+  (Firefox), `display` (today's "current matches" TV view, full screen) or `none`.
   `wifi` lists the role's Wi-Fi networks (SSIDs separated by commas, `*` for all, e.g. spares):
   at a competition each area and the displays have their own network. Keys are in the secrets
   file; a network no role names (setup hotspot, office) goes on every station;
@@ -108,6 +109,16 @@ random administrator password on first use.
   every commit: `./release.py --notes "..."` once a change has been tested on one PC. The answer
   file therefore only changes with its secrets or the organization's roles and stations; the
   repository is public, and holds no secret.
+- **Display stations find today's TV view by themselves.** The address of Smoothcomp's TV view
+  holds the event number and a day number (`catid`) that change every time. `role-agent.ps1` reads
+  the days listed on the event's public page, takes today's, and among several sessions on the
+  same day (Saturday, then Saturday evening's gala) the first with matches left; it checks every
+  5 minutes and moves on by itself. The event comes from `set-event.ps1 -EventUrl`, or else from
+  the organization's upcoming events on Smoothcomp (`smoothcomp_host` in the profile). Firefox
+  runs in kiosk mode. No organizer account is needed.
+- **Head judge sound on the TV.** On `scoreboard` stations, the same agent makes the HDMI output
+  the default sound device as soon as a TV is plugged in, and keeps the volume at maximum and
+  unmuted, so the end-of-round signals are heard.
 - **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
   administrators only; the station account reads `public.json`.
 
