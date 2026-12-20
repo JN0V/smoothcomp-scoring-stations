@@ -307,8 +307,8 @@ function Update-Screens {
 
 # --- Head judge: spectator view on the TV ---------------------------------------------------------
 # Each time a TV is plugged in, once the Scoreboard is open:
-#   1. the judge's window goes back to the laptop screen if it opened on the TV (it reopens where it
-#      was last, possibly with another screen layout), maximized;
+#   1. the judge's window is maximized on the laptop screen, moved back there first if it opened on
+#      the TV (it reopens where it was last, possibly with another screen layout);
 #   2. Window > Create Spectator View, unless the view is already there: the Scoreboard puts it on
 #      the other screen;
 #   3. Window > Maximize Spectator Window.
@@ -386,6 +386,8 @@ function Update-Spectator {
         if (-not [Windows.Forms.Screen]::FromHandle($judge.Handle).Primary) {
             [ScoringStation.Placement]::MaximizeAt($judge.Handle, 50, 50)
             Write-Log 'spectator view: judge window moved back to the laptop screen'
+        } else {
+            [ScoringStation.Placement]::Maximize($judge.Handle)
         }
         $script:SpectatorStep = 'create'
     }
