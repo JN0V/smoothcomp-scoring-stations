@@ -2,7 +2,10 @@
 # roles that need something to keep happening:
 #   - display: shows the "current matches" TV view of today's competition, full screen, and moves
 #     on by itself to the next session of the day (Saturday -> Saturday evening gala -> Sunday);
-#   - scoreboard: keeps the sound on the TV (HDMI) at full volume, for the end-of-round signals.
+#     with a TV plugged in, everything goes to the TV only;
+#   - scoreboard: keeps the sound on the TV (HDMI) at full volume, for the end-of-round signals;
+#     extends the desktop to the TV and opens the Scoreboard's spectator view on it;
+#   - both: closing the lid does nothing while a TV is plugged in, and shuts the PC down otherwise.
 # Logs to %LOCALAPPDATA%\ScoringStation\role-agent.log.
 param([string]$Role = '')
 
@@ -104,33 +107,27 @@ function Install-UserContent {
     return $added
 }
 
-function Start-Display {
-    $firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
-    $shown = ''
-    while ($true) {
-        try {
-            $url = Get-DisplayUrl
-            if (-not $url) { $url = $Public.default_start_url; Write-Log 'no competition found for today' }
-            $running = Get-Process firefox -ErrorAction SilentlyContinue
-            if ($url -ne $shown -or -not $running) {
-                Write-Log "display: $url"
-                $running | Stop-Process -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Seconds 2
-                # Kiosk: full screen, no browser bars. Alt+F4 closes it; the agent opens it again.
-                Install-UserContent | Out-Null
-                Start-Process $firefox -ArgumentList '--kiosk', $url
-                $shown = $url
-                # First start of Firefox on this PC: its profile is created now; once it is, hide
-                # the cookie banner and start again.
-                Start-Sleep -Seconds 20
-                if (Install-UserContent) {
-                    Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
-                    Start-Sleep -Seconds 2
-                    Start-Process $firefox -ArgumentList '--kiosk', $url
-                }
-            }
-        } catch { Write-Log "display: $_" }
-        Start-Sleep -Seconds 300
+$Firefox = "${env:ProgramFiles}\Mozilla Firefox\firefox.exe"
+$Shown = ''
+function Update-Display {
+    $url = Get-DisplayUrl
+    if (-not $url) { $url = $Public.default_start_url }
+    $running = Get-Process firefox -ErrorAction SilentlyContinue
+    if ($url -eq $script:Shown -and $running) { return }
+    Write-Log "display: $url"
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    # Kiosk: full screen, no browser bars. Alt+F4 closes it; the agent opens it again.
+    Install-UserContent | Out-Null
+    Start-Process $Firefox -ArgumentList '--kiosk', $url
+    $script:Shown = $url
+    # First start of Firefox on this PC: its profile is created now; once it is, hide the cookie
+    # banner and start again.
+    Start-Sleep -Seconds 20
+    if (Install-UserContent) {
+        Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 2
+        Start-Process $Firefox -ArgumentList '--kiosk', $url
     }
 }
 
@@ -214,27 +211,140 @@ namespace ScoringStation {
 }
 '@
 
-function Start-Sound {
-    # Every 30 s: the TV may be plugged in after sign-in, and someone may turn the sound down.
-    $last = ''
-    while ($true) {
-        try {
-            $tv = [ScoringStation.Audio]::Outputs() | Where-Object { ($_ -split '\|', 2)[1] -match 'HDMI|DisplayPort|TV|Display Audio|NVIDIA High Definition|AMD High Definition' } |
-                Select-Object -First 1
-            if ($tv) {
-                $id = ($tv -split '\|', 2)[0]
-                if ([ScoringStation.Audio]::DefaultOutput() -ne $id) { [ScoringStation.Audio]::SetDefault($id) }
-            }
-            [ScoringStation.Audio]::FullVolume()
-            $now = if ($tv) { "TV: $(($tv -split '\|', 2)[1])" } else { 'no TV output: laptop speakers' }
-            if ($now -ne $last) { Write-Log "sound: $now, full volume"; $last = $now }
-        } catch { Write-Log "sound: $_" }
-        Start-Sleep -Seconds 30
+$LastSound = ''
+function Update-Sound {
+    # The TV may be plugged in after sign-in, and someone may turn the sound down.
+    $tv = [ScoringStation.Audio]::Outputs() | Where-Object { ($_ -split '\|', 2)[1] -match 'HDMI|DisplayPort|TV|Display Audio|NVIDIA High Definition|AMD High Definition' } |
+        Select-Object -First 1
+    if ($tv) {
+        $id = ($tv -split '\|', 2)[0]
+        if ([ScoringStation.Audio]::DefaultOutput() -ne $id) { [ScoringStation.Audio]::SetDefault($id) }
+    }
+    [ScoringStation.Audio]::FullVolume()
+    $now = if ($tv) { "TV: $(($tv -split '\|', 2)[1])" } else { 'no TV output: laptop speakers' }
+    if ($now -ne $script:LastSound) { Write-Log "sound: $now, full volume"; $script:LastSound = $now }
+}
+
+# --- Screens and lid -------------------------------------------------------------------------------
+# With a TV plugged in: display stations show everything on the TV only (laptop screen off, TV at
+# its own resolution), head judges extend the desktop to it (scoring on the laptop, spectator view
+# on the TV). Closing the lid does nothing while a TV is plugged in, and shuts the PC down when none
+# is: a laptop closed and forgotten at the end of the day does not stay on.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace ScoringStation {
+  public static class Screens {
+    [DllImport("user32.dll")] static extern int SetDisplayConfig(uint numPaths, IntPtr paths, uint numModes, IntPtr modes, uint flags);
+    // 4: extend, 8: external only; with 0x80 (apply), Windows uses its saved settings for this set of screens.
+    public static int Topology(uint topology) { return SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, topology | 0x80); }
+    delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hwnd);
+    // Visible, titled top-level windows of these processes.
+    public static int WindowCount(int[] pids) {
+      int n = 0;
+      EnumWindows((h, l) => { int pid; GetWindowThreadProcessId(h, out pid);
+        if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(h) && GetWindowTextLength(h) > 0) n++; return true; }, IntPtr.Zero);
+      return n;
+    }
+  }
+}
+'@
+
+function Test-TvPlugged {
+    # Every screen Windows knows of, active or not: the laptop's own panel, plus the TV when plugged in.
+    @(Get-PnpDevice -Class Monitor -PresentOnly -ErrorAction SilentlyContinue).Count -ge 2
+}
+
+function Set-Lid([int]$action) {
+    # 0: do nothing, 3: shut down. On mains and on battery.
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION $action | Out-Null
+    $ac = $LASTEXITCODE
+    powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION $action | Out-Null
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+    if ($ac -ne 0) { Write-Log "lid: powercfg refused (exit code $ac)" }
+}
+
+$TvState = $null
+$SpectatorWanted = $false
+function Update-Screens {
+    $tv = Test-TvPlugged
+    if ($tv -eq $script:TvState) { return }
+    $script:TvState = $tv
+    if ($tv) {
+        $topology = if ($Role -eq 'display') { 8 } else { 4 }
+        $code = [ScoringStation.Screens]::Topology($topology)
+        Write-Log "screens: TV plugged in, $(if ($topology -eq 8) { 'TV only' } else { 'extended' }) (code $code); lid: do nothing"
+        Set-Lid 0
+        if ($Role -eq 'scoreboard') { $script:SpectatorWanted = $true; $script:SpectatorSince = Get-Date }
+    } else {
+        Write-Log 'screens: no TV; lid: shut down'
+        Set-Lid 3
+        $script:SpectatorWanted = $false
+    }
+}
+
+# --- Head judge: spectator view on the TV ---------------------------------------------------------
+# The Scoreboard puts its spectator view on the second screen, once "Create Spectator View" is
+# chosen in its menu. Done once each time a TV is plugged in, as soon as the Scoreboard is open and
+# the menu item can be used (the judge may first have to sign in); not again if the judge closes it.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Invoke-SpectatorView {
+    $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
+    $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    if (-not $main) { return $false }
+    if ([ScoringStation.Screens]::WindowCount(@($procs | ForEach-Object Id)) -ge 2) { return $true }   # already there
+    $A = [Windows.Automation.AutomationElement]
+    $tree = [Windows.Automation.TreeScope]
+    $root = $A::RootElement
+    $window = $A::FromHandle($main.MainWindowHandle)
+    $isItem = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)
+    $bar = $window.FindFirst($tree::Descendants,
+        (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuBar)))
+    if (-not $bar) { return $false }
+    foreach ($top in $bar.FindAll($tree::Children, $isItem)) {
+        $expand = $null
+        if (-not $top.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$expand)) { continue }
+        $expand.Expand(); Start-Sleep -Milliseconds 500
+        $item = $root.FindAll($tree::Descendants, $isItem) | Where-Object { $_.Current.Name -like '*Create Spectator View*' } |
+            Select-Object -First 1
+        if ($item -and $item.Current.IsEnabled) {
+            $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Write-Log 'spectator view: created'
+            return $true
+        }
+        try { $expand.Collapse() } catch { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
+        if ($item) { return $false }   # found but not usable yet (judge not signed in): try again later
+    }
+    return $false
+}
+
+function Update-Spectator {
+    if (-not $script:SpectatorWanted) { return }
+    if (Invoke-SpectatorView) { $script:SpectatorWanted = $false }
+    elseif (((Get-Date) - $script:SpectatorSince).TotalMinutes -gt 30) {
+        Write-Log 'spectator view: not created after 30 minutes, given up until the TV is plugged in again'
+        $script:SpectatorWanted = $false
     }
 }
 
 Write-Log "----- role agent started: $Role -----"
-switch ($Role) {
-    'display' { Start-Display }
-    'scoreboard' { Start-Sound }
+Add-Type -AssemblyName System.Windows.Forms
+# Every 10 s: screens and lid; every 30 s: sound and spectator view (head judges); every 5 minutes:
+# the page shown (display stations).
+$tick = 0
+while ($true) {
+    try { Update-Screens } catch { Write-Log "screens: $_" }
+    if ($Role -eq 'scoreboard' -and $tick % 3 -eq 0) {
+        try { Update-Sound } catch { Write-Log "sound: $_" }
+        try { Update-Spectator } catch { Write-Log "spectator view: $_" }
+    }
+    if ($Role -eq 'display' -and $tick % 30 -eq 0) {
+        try { Update-Display } catch { Write-Log "display: $_" }
+    }
+    $tick++
+    Start-Sleep -Seconds 10
 }

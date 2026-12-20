@@ -116,6 +116,12 @@ random administrator password on first use.
   5 minutes and moves on by itself. The event comes from `set-event.ps1 -EventUrl`, or else from
   the organization's upcoming events on Smoothcomp (`smoothcomp_host` in the profile). Firefox
   runs in kiosk mode. No organizer account is needed.
+- **Screens and lid follow the TV.** When a TV is plugged in, display stations put everything on
+  the TV only (laptop screen off, TV at its own resolution, no window to move) and head judges
+  extend the desktop to it, then the agent picks "Create Spectator View" in the Scoreboard's menu
+  (UI Automation) as soon as it can be used. On both roles, closing the lid does nothing while a TV
+  is plugged in and shuts the PC down when none is, so a laptop closed at the end of the day does
+  not stay on.
 - **Head judge sound on the TV.** On `scoreboard` stations, the same agent makes the HDMI output
   the default sound device as soon as a TV is plugged in, and keeps the volume at maximum and
   unmuted, so the end-of-round signals are heard.
