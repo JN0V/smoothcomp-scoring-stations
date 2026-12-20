@@ -251,12 +251,17 @@ namespace ScoringStation {
       var info = new LASTINPUTINFO(); info.cbSize = Marshal.SizeOf(info); GetLastInputInfo(ref info);
       return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
     }
-    // Visible, titled top-level windows of these processes.
-    public static int WindowCount(int[] pids) {
-      int n = 0;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+    // Titles of the visible, titled top-level windows of these processes.
+    public static string[] WindowTitles(int[] pids) {
+      var titles = new System.Collections.ArrayList();
       EnumWindows((h, l) => { int pid; GetWindowThreadProcessId(h, out pid);
-        if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(h) && GetWindowTextLength(h) > 0) n++; return true; }, IntPtr.Zero);
-      return n;
+        int len = GetWindowTextLength(h);
+        if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(h) && len > 0) {
+          var sb = new System.Text.StringBuilder(len + 1); GetWindowText(h, sb, len + 1); titles.Add(sb.ToString());
+        }
+        return true; }, IntPtr.Zero);
+      return (string[])titles.ToArray(typeof(string));
     }
   }
 }
@@ -303,18 +308,28 @@ function Update-Screens {
 # keyboard or mouse for 20 seconds, never while the judge is typing. Not done again if the judge
 # closes the view.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$LastSpectatorNote = ''
+function Write-SpectatorNote([string]$text) {
+    # Logged once per change, not every 30 s.
+    if ($text -ne $script:LastSpectatorNote) { Write-Log "spectator view: $text"; $script:LastSpectatorNote = $text }
+}
 function Invoke-SpectatorView {
     $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
     $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-    if (-not $main) { return $false }
-    if ([ScoringStation.Screens]::WindowCount(@($procs | ForEach-Object Id)) -ge 2) { return $true }   # already there
-    if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { return $false }
+    if (-not $main) { Write-SpectatorNote 'waiting for the Scoreboard to open'; return $false }
+    $titles = @([ScoringStation.Screens]::WindowTitles(@($procs | ForEach-Object Id)))
+    if ($titles.Count -ge 2) { Write-SpectatorNote "already open (windows: $($titles -join ' | '))"; return $true }
+    if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { Write-SpectatorNote 'waiting for 20 s without keyboard or mouse use'; return $false }
     $A = [Windows.Automation.AutomationElement]
     $tree = [Windows.Automation.TreeScope]
     $isItem = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)
     $menu = $A::FromHandle($main.MainWindowHandle).FindAll($tree::Descendants, $isItem) |
         Where-Object { $_.Current.Name -eq 'Window' } | Select-Object -First 1
-    if (-not $menu) { return $false }
+    if (-not $menu) {
+        $names = @($A::FromHandle($main.MainWindowHandle).FindAll($tree::Descendants, $isItem) | ForEach-Object { $_.Current.Name })
+        Write-SpectatorNote "no Window menu in '$($titles -join ' | ')' (menu items seen: $($names -join ', '))"
+        return $false
+    }
     $expand = $menu.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
     $expand.Expand(); Start-Sleep -Milliseconds 400
     $item = $A::RootElement.FindAll($tree::Descendants, $isItem) |
@@ -325,7 +340,8 @@ function Invoke-SpectatorView {
         return $true
     }
     try { $expand.Collapse() } catch { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
-    return $false   # not usable yet (judge not signed in?): try again later
+    Write-SpectatorNote $(if ($item) { 'Create Spectator View greyed out, will try again' } else { 'Create Spectator View not found in the Window menu' })
+    return $false
 }
 
 function Update-Spectator {
