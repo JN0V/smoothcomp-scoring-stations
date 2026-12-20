@@ -285,6 +285,19 @@ function Set-Lid([int]$action) {
     if ($ac -ne 0) { Write-Log "lid: powercfg refused (exit code $ac)" }
 }
 
+function Hide-TvTaskbar {
+    # Taskbar on the main screen only ("Show my taskbar on all displays" unticked): nothing over the
+    # spectator view while the judge's window has the focus. Also set at sign-in by session-start.ps1;
+    # done again here, with the notice the Settings app sends, in case Explorer did not take it.
+    $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    $before = (Get-ItemProperty $adv -Name MMTaskbarEnabled -ErrorAction SilentlyContinue).MMTaskbarEnabled
+    if ($before -ne 0) {
+        Set-ItemProperty $adv -Name MMTaskbarEnabled -Value 0 -Type DWord
+        [ScoringStation.Placement]::TraySettingsChanged()
+        Write-Log "taskbar: removed from the TV (setting was $(if ($null -eq $before) { 'unset' } else { $before }))"
+    }
+}
+
 $TvState = $null
 $SpectatorWanted = $false
 function Update-Screens {
@@ -299,6 +312,7 @@ function Update-Screens {
         Start-Sleep -Seconds 3
         $list = [Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.Bounds.Width)x$($_.Bounds.Height)$(if ($_.Primary) { ' (main)' })" }
         Write-Log "screens: $($list -join ', ')"
+        Hide-TvTaskbar
         if ($Role -eq 'scoreboard') { $script:SpectatorWanted = $true; $script:SpectatorSince = Get-Date; $script:SpectatorStep = '' }
     } else {
         Write-Log 'screens: no TV'
@@ -331,6 +345,12 @@ namespace ScoringStation {
       ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004); ShowWindow(h, 3);
     }
     public static void Maximize(IntPtr h) { ShowWindow(h, 3); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, string l, uint flags, uint timeout, out IntPtr result);
+    // Tells Explorer that the taskbar settings changed, as the Settings app does.
+    public static void TraySettingsChanged() {
+      IntPtr r; SendMessageTimeout((IntPtr)0xFFFF, 0x001A, IntPtr.Zero, "TraySettings", 0x0002, 5000, out r);
+    }
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
     [StructLayout(LayoutKind.Sequential)] struct APPBARDATA {
       public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam;
