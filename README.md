@@ -37,6 +37,13 @@ before each competition to open Firefox on that competition's page.
 | `profiles/example/` | Example organization profile |
 | `docs/prepare-usb-key.md` | Preparing an installation key (Windows or Linux) |
 
+## Volunteer's guide
+
+`tools/volunteer_guide.py --profile <dir> --contact <name>` builds an illustrated PDF in the
+profile's language: preparing the USB key with Microsoft's tool, then installing a station. The
+illustrations are drawn from the station's own strings, roles and logo, so they follow the
+project without screenshots to retake. Needs Pillow and WeasyPrint.
+
 ## Organization profile
 
 A profile is a folder, kept **outside** this repository (it is the organization's data):
