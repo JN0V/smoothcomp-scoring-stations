@@ -57,8 +57,8 @@ TEXT = {
              "téléphone nommé <b>{prep}</b>, avec le mot de passe qu'on vous a communiqué : le PC s'y "
              "connecte seul. L'installation télécharge plusieurs centaines de Mo : préférez un forfait "
              "généreux.", None),
-            ("Démarrez sur la clé", "Clé branchée, allumez le PC en appuyant plusieurs fois sur "
-             "<b>Échap</b>, puis sur <b>F9</b> (PC HP). Choisissez la clé USB.", 'keys'),
+            ("Démarrez sur la clé", "Clé branchée, allumez le PC en appuyant sur <b>F9</b> (PC HP) "
+             "jusqu'au menu de démarrage. Choisissez la clé USB.", 'keys'),
             ("Ne touchez plus à rien", "Environ un quart d'heure, plusieurs redémarrages, aucune question. "
              "Un écran orange indique que la préparation continue.", 'orange'),
             ("Pas d'Internet ?", "Si l'écran orange affiche « Pas d'Internet », touchez le bouton bleu "
@@ -78,8 +78,6 @@ TEXT = {
         'usb': "Disque mémoire flash USB", 'iso': "Fichier ISO",
         'next': "Suivant",
         'root_files': ['boot', 'efi', 'sources', 'support', 'autorun.inf', 'bootmgr', 'setup.exe', 'autounattend.xml'],
-        'keys_then': "puis",
-        'esc': "Échap",
         'red_example': "• Accès à Internet : no Internet access",
     },
     'en': {
@@ -115,8 +113,8 @@ TEXT = {
             ("Plug in the charger and Internet", "Network cable, or a phone hotspot named <b>{prep}</b> "
              "with the password you were given: the PC joins it by itself. Setup downloads several hundred "
              "MB: prefer a generous data plan.", None),
-            ("Start from the key", "With the key in, switch the PC on while pressing <b>Esc</b> several "
-             "times, then <b>F9</b> (HP PCs). Choose the USB key.", 'keys'),
+            ("Start from the key", "With the key in, switch the PC on while pressing <b>F9</b> (HP PCs) "
+             "until the boot menu shows. Choose the USB key.", 'keys'),
             ("Touch nothing", "About a quarter of an hour, several restarts, no question. An orange screen shows "
              "that setup goes on.", 'orange'),
             ("No Internet?", "If the orange screen says \"No Internet\", touch the blue button <b>Choose a "
@@ -136,8 +134,6 @@ TEXT = {
         'usb': "USB flash drive", 'iso': "ISO file",
         'next': "Next",
         'root_files': ['boot', 'efi', 'sources', 'support', 'autorun.inf', 'bootmgr', 'setup.exe', 'autounattend.xml'],
-        'keys_then': "then",
-        'esc': "Esc",
         'red_example': "• Internet access: no Internet access",
     },
 }
@@ -211,13 +207,10 @@ def draw(kind, t, s, roles):
             d.text((160, y), name, font=font(34, new), fill='black')
     elif kind == 'keys':
         img, d = screen((40, 44, 52))
-        for x, label in ((260, t['esc']), (780, 'F9')):
-            d.rounded_rectangle([x, 230, x + 240, 470], 24, fill=(235, 235, 235), outline='white', width=6)
-            f = font(60)
-            w = d.textlength(label, font=f)
-            d.text((x + 120 - w / 2, 305), label, font=f, fill='black')
-        centered(d, t['keys_then'], 320, 44, fill='white', bold=False)
-        centered(d, '× 5', 500, 40, fill=(200, 200, 200), bold=False, width=1020)
+        x = (W - 240) / 2
+        d.rounded_rectangle([x, 230, x + 240, 470], 24, fill=(235, 235, 235), outline='white', width=6)
+        f = font(72)
+        d.text((x + 120 - d.textlength('F9', font=f) / 2, 300), 'F9', font=f, fill='black')
     elif kind in ('orange', 'wifi'):
         img, d = screen(ORANGE)
         text = s['setup_running'] + ('\n\n' + s['no_internet_hint'] if kind == 'wifi' else '')
