@@ -227,7 +227,9 @@ if ($online -and $Config.update_url) {
         New-Item -ItemType Directory -Path $staging -Force | Out-Null
         Get-File ($Config.update_url + 'release.json') (Join-Path $staging 'release.json')
         $release = Get-Content (Join-Path $staging 'release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($release.version -and $release.version -ne $current) {
+        # A new version, or a script file missing (added by a later version than this PC's setup).
+        $missing = @($updatable | Where-Object { -not (Test-Path (Join-Path $Folder $_)) })
+        if ($release.version -and ($release.version -ne $current -or $missing.Count)) {
             foreach ($f in $updatable) {
                 $expected = $release.files.$f
                 if (-not $expected) { throw "release $($release.version) lacks $f" }
