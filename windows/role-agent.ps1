@@ -6,7 +6,7 @@
 #   - scoreboard: keeps the sound on the TV (HDMI) at full volume, for the end-of-round signals;
 #     extends the desktop to the TV and opens the Scoreboard's spectator view on it.
 # On display stations, closing the lid does nothing while a TV is plugged in, and shuts the PC down
-# otherwise. On head judges it puts the PC to sleep, as set by station-setup.ps1: both screens are used.
+# otherwise; unplugging the TV once the lid is closed shuts it down too. On head judges it puts the PC to sleep, as set by station-setup.ps1: both screens are used.
 # Logs to %LOCALAPPDATA%\ScoringStation\role-agent.log.
 param([string]$Role = '')
 
@@ -300,8 +300,54 @@ function Hide-TvTaskbar {
 
 $TvState = $null
 $SpectatorWanted = $false
+# Lid position. Windows only tells it to a window that asks for lid notices: a hidden window on its
+# own thread receives them, the first one at once with the current position.
+Add-Type -TypeDefinition @'
+using System;
+using System.Threading;
+using System.Runtime.InteropServices;
+namespace ScoringStation {
+  public static class Lid {
+    public static volatile int State = -1;   // -1 unknown, 0 closed, 1 open
+    delegate IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    static WndProc proc; static IntPtr oldProc;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateWindowEx(int ex, string cls, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr h, int index, WndProc p);
+    [DllImport("user32.dll")] static extern IntPtr CallWindowProc(IntPtr prev, IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint msg; public IntPtr w, l; public int time, x, y; }
+    [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+    [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    static IntPtr Proc(IntPtr h, uint msg, IntPtr w, IntPtr l) {
+      // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE: GUID (16 bytes), data length (4), data (lid: 4 bytes).
+      if (msg == 0x0218 && w.ToInt64() == 0x8013) State = Marshal.ReadInt32(l, 20) == 0 ? 0 : 1;
+      return CallWindowProc(oldProc, h, msg, w, l);
+    }
+    public static void Watch() {
+      var t = new Thread(() => {
+        IntPtr h = CreateWindowEx(0, "STATIC", "ScoringStationLid", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        proc = Proc; oldProc = SetWindowLongPtr(h, -4, proc);   // GWLP_WNDPROC
+        var lid = new Guid("BA3E0F4D-B817-4094-A2D1-D56379E6A0F3");  // GUID_LIDSWITCH_STATE_CHANGE
+        RegisterPowerSettingNotification(h, ref lid, 0);
+        MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessage(ref m); }
+      });
+      t.IsBackground = true; t.Start();
+    }
+  }
+}
+'@
+
+$ClosedWithoutTv = 0
 function Update-Screens {
     $tv = Test-TvPlugged
+    # Display stations: the lid closed on a TV, then the TV unplugged (packing up) also shuts the PC
+    # down, as closing the lid would have. 30 s of grace for a cable that is only moved.
+    if ($Role -eq 'display' -and -not $tv -and [ScoringStation.Lid]::State -eq 0) {
+        $script:ClosedWithoutTv++
+        if ($script:ClosedWithoutTv -ge 3) { Write-Log 'lid closed and no TV: shutting down'; Stop-Computer -Force; return }
+    } else { $script:ClosedWithoutTv = 0 }
     if ($tv -eq $script:TvState) { return }
     $script:TvState = $tv
     if ($tv) {
@@ -450,6 +496,7 @@ function Update-Spectator {
 
 Add-Type -AssemblyName System.Windows.Forms
 Write-Log "----- role agent started: $Role -----"
+if ($Role -eq 'display') { [ScoringStation.Lid]::Watch() }
 # Every 10 s: screens and lid; every 30 s: sound and spectator view (head judges); every 5 minutes:
 # the page shown (display stations).
 $tick = 0
