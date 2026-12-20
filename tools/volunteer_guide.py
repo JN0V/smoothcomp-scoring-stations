@@ -23,7 +23,7 @@ ORANGE, GREEN, RED, NAVY, BLUE = (255, 140, 0), (34, 139, 34), (178, 34, 34), (1
 TEXT = {
     'fr': {
         'title': "Préparer une clé USB et installer un poste de scoring",
-        'intro': "Fiche pour la personne de {org} qui prépare les PC. Une demi-heure pour la clé, puis environ 45 minutes par PC, "
+        'intro': "Fiche pour la personne de {org} qui prépare les PC. Un quart d'heure environ pour la clé, selon la connexion, puis un quart d'heure par PC, "
                  "surtout de l'attente. Aucune connaissance technique n'est nécessaire.",
         'need': "Il vous faut",
         'need_items': [
@@ -44,7 +44,7 @@ TEXT = {
             ("Laissez les choix proposés", "Acceptez les conditions. Laissez <b>Français</b> et "
              "<b>Windows 11</b>, puis <b>Suivant</b>.", None),
             ("Choisissez la clé USB", "Choisissez <b>Disque mémoire flash USB</b>, sélectionnez votre "
-             "clé, puis <b>Suivant</b>. Attendez la fin : 15 à 30 minutes.", 'mct2'),
+             "clé, puis <b>Suivant</b>. Attendez la fin : une dizaine de minutes, selon la connexion.", 'mct2'),
             ("Ajoutez le fichier d'installation", "Ouvrez la clé dans l'explorateur. Copiez-y "
              "<b>autounattend.xml</b>, <b>à la racine</b>, à côté de <b>setup.exe</b>. Ne le renommez "
              "pas. Éjectez la clé.", 'root'),
@@ -59,7 +59,7 @@ TEXT = {
              "généreux.", None),
             ("Démarrez sur la clé", "Clé branchée, allumez le PC en appuyant plusieurs fois sur "
              "<b>Échap</b>, puis sur <b>F9</b> (PC HP). Choisissez la clé USB.", 'keys'),
-            ("Ne touchez plus à rien", "Environ 45 minutes, plusieurs redémarrages, aucune question. "
+            ("Ne touchez plus à rien", "Environ un quart d'heure, plusieurs redémarrages, aucune question. "
              "Un écran orange indique que la préparation continue.", 'orange'),
             ("Pas d'Internet ?", "Si l'écran orange affiche « Pas d'Internet », touchez le bouton bleu "
              "<b>Choisir un réseau Wi-Fi</b> et connectez-vous au réseau du lieu.", 'wifi'),
@@ -84,7 +84,7 @@ TEXT = {
     },
     'en': {
         'title': "Prepare a USB key and install a scoring station",
-        'intro': "Guide for the {org} person who prepares the PCs. Half an hour for the key, then about 45 minutes per PC, "
+        'intro': "Guide for the {org} person who prepares the PCs. About a quarter of an hour for the key, depending on the connection, then a quarter of an hour per PC, "
                  "mostly waiting. No technical knowledge needed.",
         'need': "You need",
         'need_items': [
@@ -104,7 +104,7 @@ TEXT = {
             ("Keep the proposed choices", "Accept the terms. Keep the language and <b>Windows 11</b>, then "
              "<b>Next</b>.", None),
             ("Choose the USB key", "Choose <b>USB flash drive</b>, select your key, then <b>Next</b>. "
-             "Wait for the end: 15 to 30 minutes.", 'mct2'),
+             "Wait for the end: about ten minutes, depending on the connection.", 'mct2'),
             ("Add the setup file", "Open the key in File Explorer. Copy <b>autounattend.xml</b> "
              "<b>at its root</b>, next to <b>setup.exe</b>. Do not rename it. Eject the key.", 'root'),
         ],
@@ -117,7 +117,7 @@ TEXT = {
              "MB: prefer a generous data plan.", None),
             ("Start from the key", "With the key in, switch the PC on while pressing <b>Esc</b> several "
              "times, then <b>F9</b> (HP PCs). Choose the USB key.", 'keys'),
-            ("Touch nothing", "About 45 minutes, several restarts, no question. An orange screen shows "
+            ("Touch nothing", "About a quarter of an hour, several restarts, no question. An orange screen shows "
              "that setup goes on.", 'orange'),
             ("No Internet?", "If the orange screen says \"No Internet\", touch the blue button <b>Choose a "
              "Wi-Fi network</b> and join the venue's network.", 'wifi'),

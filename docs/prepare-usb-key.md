@@ -41,6 +41,6 @@ through its `auto_install` plugin.
 
 1. Plug in the network cable and the power supply.
 2. Switch the PC on and open the boot menu (HP: `Esc` then `F9`; Dell: `F12`; Lenovo: `F12`).
-3. Choose the USB key. Then wait: about 45 minutes, several restarts, nothing to answer.
+3. Choose the USB key. Then wait: about a quarter of an hour, several restarts, nothing to answer.
 4. The end screen is **green** (ready), or **red** with the list of problems: check the network
    cable, restart the PC, and call the technical lead if it stays red.
