@@ -16,6 +16,10 @@ $programData = $env:ProgramData
 if (-not $programData) { $programData = 'C:\ProgramData' }
 $Folder = Join-Path $programData $config.data_folder
 New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+# Device region France (GeoID 84) before the first sign-in: Edge's setup only agrees to uninstall
+# on PCs of the European Economic Area, and may read the region set at the end of Windows Setup.
+New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\DeviceRegion' -Force -ErrorAction SilentlyContinue | Out-Null
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\DeviceRegion' -Name DeviceRegion -Value 84 -Type DWord -ErrorAction SilentlyContinue
 
 # SIDs rather than names: group names are localized ("Administrateurs" on French Windows).
 #   S-1-5-18 SYSTEM, S-1-5-32-544 Administrators, S-1-5-32-545 Users

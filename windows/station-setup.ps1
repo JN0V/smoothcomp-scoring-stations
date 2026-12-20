@@ -347,8 +347,69 @@ if ($edgeSetup) {
     $legacy = "$env:SystemRoot\SystemApps\Microsoft.MicrosoftEdge_8wekyb3d8bbwe"
     New-Item -ItemType Directory -Path $legacy -Force | Out-Null
     if (-not (Test-Path "$legacy\MicrosoftEdge.exe")) { New-Item -ItemType File -Path "$legacy\MicrosoftEdge.exe" | Out-Null }
-    $p = Start-Process $edgeSetup.FullName -ArgumentList '--uninstall --system-level --force-uninstall --delete-profile' -Wait -PassThru
-    Write-Log "Edge uninstall: exit code $($p.ExitCode)"
+    # Since Windows 11 24H2, setup.exe also refuses (exit code 532, "Stable is not uninstallable for
+    # process") unless its parent process is one of Windows' own: SystemSettings.exe (Settings) or
+    # dllhost.exe (Control Panel). It is started as a child of the dllhost.exe of the COM+ System
+    # Application service, which runs as SYSTEM like this script.
+    $state = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\ClientState\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}'
+    Remove-ItemProperty $state -Name experiment_control_labels -ErrorAction SilentlyContinue
+    try {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ChildOf {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct STARTUPINFO {
+    public int cb; public string lpReserved, lpDesktop, lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public STARTUPINFO StartupInfo; public IntPtr lpAttributeList; }
+  [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool UpdateProcThreadAttribute(IntPtr list, int flags, IntPtr attr, IntPtr value, IntPtr size, IntPtr prev, IntPtr retSize);
+  [DllImport("kernel32.dll")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  static extern bool CreateProcess(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFOEX si, out PROCESS_INFORMATION pi);
+  [DllImport("kernel32.dll")] static extern int WaitForSingleObject(IntPtr h, int ms);
+  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int code);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  // Runs exe with the given parent process, waits for it, returns its exit code.
+  public static int Run(string exe, string args, int parentPid) {
+    IntPtr parent = OpenProcess(0x0080 /* PROCESS_CREATE_PROCESS */, false, parentPid);
+    if (parent == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+    IntPtr size = IntPtr.Zero;
+    InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+    IntPtr list = Marshal.AllocHGlobal(size), value = Marshal.AllocHGlobal(IntPtr.Size);
+    try {
+      if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)) throw new System.ComponentModel.Win32Exception();
+      Marshal.WriteIntPtr(value, parent);
+      if (!UpdateProcThreadAttribute(list, 0, (IntPtr)0x00020000 /* PARENT_PROCESS */, value, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero))
+        throw new System.ComponentModel.Win32Exception();
+      var si = new STARTUPINFOEX(); si.StartupInfo.cb = Marshal.SizeOf(si); si.lpAttributeList = list;
+      PROCESS_INFORMATION pi;
+      if (!CreateProcess(exe, "\"" + exe + "\" " + args, IntPtr.Zero, IntPtr.Zero, false,
+          0x00080000 /* EXTENDED_STARTUPINFO_PRESENT */ | 0x08000000 /* CREATE_NO_WINDOW */, IntPtr.Zero, null, ref si, out pi))
+        throw new System.ComponentModel.Win32Exception();
+      WaitForSingleObject(pi.hProcess, -1);
+      int code; GetExitCodeProcess(pi.hProcess, out code);
+      CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+      return code;
+    } finally {
+      DeleteProcThreadAttributeList(list); Marshal.FreeHGlobal(list); Marshal.FreeHGlobal(value); CloseHandle(parent);
+    }
+  }
+}
+'@
+        Start-Service COMSysApp
+        $parentPid = (Get-CimInstance Win32_Service -Filter "Name = 'COMSysApp'").ProcessId
+        $code = [ChildOf]::Run($edgeSetup.FullName,
+            '--uninstall --msedge --channel=stable --system-level --force-uninstall --delete-profile --verbose-logging', $parentPid)
+        Write-Log "Edge uninstall: exit code $code"
+    } catch {
+        Write-Log "Edge uninstall: $_"
+    }
 }
 Remove-Item (Join-Path $env:PUBLIC 'Desktop\Microsoft Edge.lnk') -Force -ErrorAction SilentlyContinue
 Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Microsoft Edge.lnk" -Force -ErrorAction SilentlyContinue
