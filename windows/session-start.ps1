@@ -111,11 +111,18 @@ if ($IsStation) {
     $pinned = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
     $taskband = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband'
     Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Microsoft Edge.lnk') -Force -ErrorAction SilentlyContinue
+    # No taskbar on the TV: the spectator view and the TV view of display stations cover it whole,
+    # even when the judge's window on the laptop has the focus.
+    $restart = (Get-ItemProperty $adv -Name MMTaskbarEnabled -ErrorAction SilentlyContinue).MMTaskbarEnabled -ne 0
+    Set-ItemProperty $adv -Name MMTaskbarEnabled -Value 0 -Type DWord
     $marker = Join-Path $Local 'taskbar-cleared.ok'
     if (-not (Test-Path $marker)) {
         Get-ChildItem $pinned -Filter *.lnk -ErrorAction SilentlyContinue | Remove-Item -Force
         Remove-Item $taskband -Recurse -Force -ErrorAction SilentlyContinue
         New-Item $marker -ItemType File -Force | Out-Null
+        $restart = $true
+    }
+    if ($restart) {
         Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue   # Windows restarts it at once
         Start-Sleep -Seconds 3
     }
