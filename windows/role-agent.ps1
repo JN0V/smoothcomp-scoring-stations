@@ -4,8 +4,9 @@
 #     on by itself to the next session of the day (Saturday -> Saturday evening gala -> Sunday);
 #     with a TV plugged in, everything goes to the TV only;
 #   - scoreboard: keeps the sound on the TV (HDMI) at full volume, for the end-of-round signals;
-#     extends the desktop to the TV and opens the Scoreboard's spectator view on it;
-#   - both: closing the lid does nothing while a TV is plugged in, and shuts the PC down otherwise.
+#     extends the desktop to the TV and opens the Scoreboard's spectator view on it.
+# On display stations, closing the lid does nothing while a TV is plugged in, and shuts the PC down
+# otherwise. On head judges it puts the PC to sleep, as set by station-setup.ps1: both screens are used.
 # Logs to %LOCALAPPDATA%\ScoringStation\role-agent.log.
 param([string]$Role = '')
 
@@ -228,8 +229,8 @@ function Update-Sound {
 # --- Screens and lid -------------------------------------------------------------------------------
 # With a TV plugged in: display stations show everything on the TV only (laptop screen off, TV at
 # its own resolution), head judges extend the desktop to it (scoring on the laptop, spectator view
-# on the TV). Closing the lid does nothing while a TV is plugged in, and shuts the PC down when none
-# is: a laptop closed and forgotten at the end of the day does not stay on.
+# on the TV). On display stations, closing the lid does nothing while a TV is plugged in, and shuts
+# the PC down when none is: a laptop closed and forgotten at the end of the day does not stay on.
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -243,6 +244,13 @@ namespace ScoringStation {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr hwnd, out int pid);
     [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public int cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    // Seconds since the last key press or mouse move in this session.
+    public static double IdleSeconds() {
+      var info = new LASTINPUTINFO(); info.cbSize = Marshal.SizeOf(info); GetLastInputInfo(ref info);
+      return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
+    }
     // Visible, titled top-level windows of these processes.
     public static int WindowCount(int[] pids) {
       int n = 0;
@@ -277,49 +285,47 @@ function Update-Screens {
     if ($tv) {
         $topology = if ($Role -eq 'display') { 8 } else { 4 }
         $code = [ScoringStation.Screens]::Topology($topology)
-        Write-Log "screens: TV plugged in, $(if ($topology -eq 8) { 'TV only' } else { 'extended' }) (code $code); lid: do nothing"
-        Set-Lid 0
+        Write-Log "screens: TV plugged in, $(if ($topology -eq 8) { 'TV only' } else { 'extended' }) (code $code)"
+        if ($Role -eq 'display') { Write-Log 'lid: do nothing'; Set-Lid 0 }
         if ($Role -eq 'scoreboard') { $script:SpectatorWanted = $true; $script:SpectatorSince = Get-Date }
     } else {
-        Write-Log 'screens: no TV; lid: shut down'
-        Set-Lid 3
+        Write-Log 'screens: no TV'
+        if ($Role -eq 'display') { Write-Log 'lid: shut down'; Set-Lid 3 }
         $script:SpectatorWanted = $false
     }
 }
 
 # --- Head judge: spectator view on the TV ---------------------------------------------------------
-# The Scoreboard puts its spectator view on the second screen, once "Create Spectator View" is
-# chosen in its menu. Done once each time a TV is plugged in, as soon as the Scoreboard is open and
-# the menu item can be used (the judge may first have to sign in); not again if the judge closes it.
+# The Scoreboard puts its spectator view on the second screen, once Window > Create Spectator View
+# is chosen in its menu. Done once each time a TV is plugged in, as soon as the Scoreboard is open.
+# It goes through UI Automation, as a screen reader would: no mouse move and no click. Opening the
+# menu does take the keyboard for half a second, so it is only done when nobody has touched the
+# keyboard or mouse for 20 seconds, never while the judge is typing. Not done again if the judge
+# closes the view.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Invoke-SpectatorView {
     $procs = @(Get-Process | Where-Object { $_.Path -match '\\Programs\\.*\\Smoothcomp[^\\]*\.exe$' })
     $main = $procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if (-not $main) { return $false }
     if ([ScoringStation.Screens]::WindowCount(@($procs | ForEach-Object Id)) -ge 2) { return $true }   # already there
+    if ([ScoringStation.Screens]::IdleSeconds() -lt 20) { return $false }
     $A = [Windows.Automation.AutomationElement]
     $tree = [Windows.Automation.TreeScope]
-    $root = $A::RootElement
-    $window = $A::FromHandle($main.MainWindowHandle)
     $isItem = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)
-    $bar = $window.FindFirst($tree::Descendants,
-        (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuBar)))
-    if (-not $bar) { return $false }
-    foreach ($top in $bar.FindAll($tree::Children, $isItem)) {
-        $expand = $null
-        if (-not $top.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$expand)) { continue }
-        $expand.Expand(); Start-Sleep -Milliseconds 500
-        $item = $root.FindAll($tree::Descendants, $isItem) | Where-Object { $_.Current.Name -like '*Create Spectator View*' } |
-            Select-Object -First 1
-        if ($item -and $item.Current.IsEnabled) {
-            $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Write-Log 'spectator view: created'
-            return $true
-        }
-        try { $expand.Collapse() } catch { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
-        if ($item) { return $false }   # found but not usable yet (judge not signed in): try again later
+    $menu = $A::FromHandle($main.MainWindowHandle).FindAll($tree::Descendants, $isItem) |
+        Where-Object { $_.Current.Name -eq 'Window' } | Select-Object -First 1
+    if (-not $menu) { return $false }
+    $expand = $menu.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $expand.Expand(); Start-Sleep -Milliseconds 400
+    $item = $A::RootElement.FindAll($tree::Descendants, $isItem) |
+        Where-Object { $_.Current.Name -like 'Create Spectator*' } | Select-Object -First 1
+    if ($item -and $item.Current.IsEnabled) {
+        $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Write-Log 'spectator view: created'
+        return $true
     }
-    return $false
+    try { $expand.Collapse() } catch { [Windows.Forms.SendKeys]::SendWait('{ESC}') }
+    return $false   # not usable yet (judge not signed in?): try again later
 }
 
 function Update-Spectator {

@@ -121,11 +121,13 @@ foreach ($v in 'DisableWindowsConsumerFeatures', 'DisableSoftLanding', 'DisableC
 Ensure-Key 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer' -Name HideRecommendedSection -Value 1 -Type DWord
 
-# 3. Power: no sleep on AC, closing the lid does nothing (head judge laptop driving an HDMI screen)
+# 3. Power: no sleep on AC. Closing the lid puts the PC to sleep (head judges need both screens);
+# display stations change it themselves (role-agent.ps1): nothing while a TV is plugged in, shut
+# down otherwise.
 powercfg /change standby-timeout-ac 0 | Out-Null
 powercfg /change monitor-timeout-ac 0 | Out-Null
 powercfg /change hibernate-timeout-ac 0 | Out-Null
-powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
 powercfg /setactive SCHEME_CURRENT | Out-Null
 Set-Step 'power' $true ''
 
