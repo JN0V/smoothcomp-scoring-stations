@@ -1,3 +1,7 @@
+<!-- workline
+sources: [build.py, windows/autounattend.template.xml, windows/session-start.ps1]
+checked: 3869cff
+-->
 # Preparing an installation USB key
 
 You need a USB key of **16 GB or more** (it will be erased) and the `autounattend.xml` built
