@@ -1,3 +1,7 @@
+<!-- workline
+sources: [build.py, release.py, windows/station-setup.ps1, windows/session-start.ps1, windows/role-agent.ps1, profiles/example/profile.json, windows/set-event.ps1, tools/volunteer_guide.py]
+checked: 2e42e76
+-->
 # smoothcomp-scoring-stations
 
 Turn a pile of unknown Windows laptops into identical, labelled scoring stations for
