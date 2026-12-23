@@ -108,9 +108,12 @@ def main():
     missing = [k for k in REQUIRED if not profile.get(k)]
     if missing:
         sys.exit(f'profile.json is missing: {", ".join(missing)}')
+    # The profile's edition is taken in any case ("Pro" as pro), checked before anything is written.
+    edition = args.edition or str(profile['edition']).strip().lower()
+    if edition not in EDITION_KEYS:
+        sys.exit(f'{shown / "profile.json"}: edition "{profile["edition"]}" is not one of: {", ".join(EDITION_KEYS)}')
     name = profile_dir.name
     sec = read_secrets(CONFIG_HOME / f'{name}.secrets.env')
-    edition = args.edition or profile['edition']
     output = args.output or CACHE_HOME / name / 'autounattend.xml'
 
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
