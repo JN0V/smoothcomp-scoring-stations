@@ -79,59 +79,7 @@ random administrator password on first use.
 
 ## Design decisions
 
-- **Official Windows media + answer file, no disk image.** Images are tied to a hardware model
-  and age with every update; the fleet is mixed and grows. Drivers come from Windows Update.
-- **Edition from the firmware licence (`auto`).** With a blank product key, Setup installs the
-  edition of the licence stored in the laptop's firmware, Home or Pro, and activation follows: a
-  mixed fleet needs no audit. `home` or `pro` force the edition with Microsoft's public generic
-  key; activation then only works if it matches the firmware licence.
-- **BitLocker device encryption disabled.** Windows 11 24H2+ enables it on clean installs;
-  with local accounts the recovery key is easily lost and the laptop becomes unusable.
-- **Scripts are embedded in the answer file** (`<Extensions>`, a namespace Windows Setup
-  ignores) and extracted from `C:\Windows\Panther\unattend.xml` during the specialize pass.
-  One file to copy, no `$OEM$` folder, works with any key-making tool including Ventoy.
-- **Everything is idempotent and runs at every boot.** "Restart the PC" is the only fix asked
-  of a volunteer; anything missing is redone, anything done is left alone.
-- **Never reboot during OOBE**: `station-setup.ps1` waits for `IMAGE_STATE_COMPLETE`.
-- **SIDs, not group names**, in `icacls`: group names are localized. In the answer file,
-  English group names are fine — Windows Setup maps them.
-- **The computer name is the role**, fixed per laptop. Windows limits it to 15 characters
-  without spaces; the full label is on the wallpaper.
-- **Station account without password, automatic sign-in.** Physical access already means
-  access; a password stored for auto sign-in would sit in the registry in clear text.
-- **Smoothcomp sessions are kept.** Stations are signed in with generic judge accounts (staff
-  of the federation) by default; a judge may use a personal account and signs out afterwards.
-- **Scoreboard installed per user** (electron-builder one-click installer, `/S`), checked
-  against the SHA-512 published in `latest.yml`.
-- **Wi-Fi first.** Stations are often set up without a cable: Wi-Fi profiles (several allowed — venue, office, a phone hotspot with a fixed name used for setup) are added before waiting for Internet. Any other network is picked at the first sign-in: while the setup waits for Internet, the orange screen offers the Windows network list (OOBE itself stays silent). A Wi-Fi card whose driver is not in Windows needs a cable or a USB-Ethernet adapter for the first boot; the red screen says so.
-- **Updates through Action1, not during setup.** Setup stays short (a phone hotspot cannot take gigabytes). Windows never restarts with the station account signed in, active hours run 7:00-23:00, update notifications are hidden, and feature updates wait 180 days (Pro). Action1 installs updates at maintenance time; refreshing the Windows ISO two or three times a year keeps new installs close to current.
-- **Firefox, not Chrome.** Chrome ignores start page, home page and search engine policies on a PC that is neither domain-joined nor enrolled in Chrome Browser Cloud Management, and Europe's search engine choice screen cannot be skipped. Firefox ESR applies `policies.json` on any PC: start page, Google as search engine, Smoothcomp bookmarks, no account, no telemetry. Chromium is ruled out: no automatic updates on Windows. Edge is uninstalled (allowed in the EEA); WebView2 stays.
-- **Scripts update themselves from published releases.** At every boot a station compares its
-  scripts version with the latest GitHub release of this repository (`update_url` in the profile)
-  and, if it differs, downloads the four script files, checks each against the SHA-256 in the
-  release manifest, and uses them from the next restart. Only a deliberate release counts, not
-  every commit: `./release.py --notes "..."` once a change has been tested on one PC. The answer
-  file therefore only changes with its secrets or the organization's roles and stations; the
-  repository is public, and holds no secret.
-- **Display stations find today's TV view by themselves.** The address of Smoothcomp's TV view
-  holds the event number and a day number (`catid`) that change every time. `role-agent.ps1` reads
-  the days listed on the event's public page, takes today's, and among several sessions on the
-  same day (Saturday, then Saturday evening's gala) the first with matches left; it checks every
-  5 minutes and moves on by itself. The event comes from `set-event.ps1 -EventUrl`, or else from
-  the organization's upcoming events on Smoothcomp (`smoothcomp_host` in the profile). Firefox
-  runs in kiosk mode. No organizer account is needed.
-- **Screens and lid follow the TV.** When a TV is plugged in, display stations put everything on
-  the TV only (laptop screen off, TV at its own resolution, no window to move) and head judges
-  extend the desktop to it, then the agent picks Window > Create Spectator View in the Scoreboard's
-  menu (UI Automation, no mouse; only after 20 s without keyboard or mouse use, so it never gets in
-  the way of a judge typing). On display stations, closing the lid does nothing while a TV is
-  plugged in and shuts the PC down when none is, so a laptop closed at the end of the day does not
-  stay on. On head judges, which use both screens, closing the lid puts the PC to sleep.
-- **Head judge sound on the TV.** On `scoreboard` stations, the same agent makes the HDMI output
-  the default sound device as soon as a TV is plugged in, and keeps the volume at maximum and
-  unmuted, so the end-of-round signals are heard.
-- **Secrets never in git.** `config.json` on the station is readable by SYSTEM and
-  administrators only; the station account reads `public.json`.
+Why the stations are built the way they are is in [Design decisions](README-design-decisions.md).
 
 ## To verify on the first real install
 
