@@ -1,0 +1,10 @@
+# What the test command needs on the runner, before workline's roles run it.
+# Python is already there; pytest is not. build.py itself needs nothing else.
+name: workline setup
+description: Installs pytest, the runner of the tests in tests/.
+runs:
+  using: composite
+  steps:
+    - name: pytest
+      shell: bash
+      run: python -m pip install --quiet pytest
