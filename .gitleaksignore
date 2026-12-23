@@ -1,0 +1,2 @@
+# Microsoft's public generic key for Windows Pro, the same as in build.py: it activates nothing.
+tests/test_profile_edition.py:generic-api-key:4
