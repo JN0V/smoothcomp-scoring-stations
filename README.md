@@ -1,6 +1,7 @@
 <!-- workline
 sources: [build.py, release.py, windows/station-setup.ps1, windows/session-start.ps1, windows/role-agent.ps1, profiles/example/profile.json, windows/set-event.ps1, tools/volunteer_guide.py]
 checked: 2e42e76
+judged-in-parts: 5166996
 -->
 # smoothcomp-scoring-stations
 
@@ -45,7 +46,7 @@ before each competition to open Firefox on that competition's page.
 
 `tools/volunteer_guide.py --profile <dir> --contact <name>` builds an illustrated PDF in the
 profile's language: preparing the USB key with Microsoft's tool, then installing a station. The
-illustrations are drawn from the station's own strings, roles and logo, so they follow the
+illustrations are drawn from the station's own strings and roles, so they follow the
 project without screenshots to retake. Needs Pillow and WeasyPrint.
 
 ## Organization profile
@@ -108,7 +109,7 @@ random administrator password on first use.
 - **Firefox, not Chrome.** Chrome ignores start page, home page and search engine policies on a PC that is neither domain-joined nor enrolled in Chrome Browser Cloud Management, and Europe's search engine choice screen cannot be skipped. Firefox ESR applies `policies.json` on any PC: start page, Google as search engine, Smoothcomp bookmarks, no account, no telemetry. Chromium is ruled out: no automatic updates on Windows. Edge is uninstalled (allowed in the EEA); WebView2 stays.
 - **Scripts update themselves from published releases.** At every boot a station compares its
   scripts version with the latest GitHub release of this repository (`update_url` in the profile)
-  and, if it differs, downloads the four script files, checks each against the SHA-256 in the
+  and, if it differs, downloads the five files, checks each against the SHA-256 in the
   release manifest, and uses them from the next restart. Only a deliberate release counts, not
   every commit: `./release.py --notes "..."` once a change has been tested on one PC. The answer
   file therefore only changes with its secrets or the organization's roles and stations; the
