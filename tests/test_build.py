@@ -41,3 +41,15 @@ def test_a_missing_profile_value_is_named(build, profile):
     assert built.returncode != 0
     assert 'profile.json is missing: timezone' in built.stderr
     assert not built.written
+
+
+def test_a_missing_stations_csv_is_named_before_any_secrets_file(build, profile, tmp_path):
+    (profile.folder / 'stations.csv').unlink()
+
+    built = build()
+
+    assert built.returncode != 0
+    assert 'Traceback' not in built.stderr, built.stderr
+    assert built.stderr.strip().endswith('stations.csv is missing'), built.stderr
+    assert not (tmp_path / 'config').exists()
+    assert not built.written

@@ -78,6 +78,16 @@ def cdata(text):
     return f'<![CDATA[\n{text}]]>'
 
 
+def read_profile_file(folder, shown, fname):
+    """Text of a profile file; one line naming it and stopping if it cannot be read."""
+    try:
+        return (folder / fname).read_text(encoding='utf-8')
+    except FileNotFoundError:
+        sys.exit(f'{shown / fname} is missing')
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f'{shown / fname} cannot be read: {getattr(e, "strerror", None) or e}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--profile', type=Path, required=True, help='organization profile folder')
@@ -86,8 +96,15 @@ def main():
     ap.add_argument('--output', type=Path, help='default: $XDG_CACHE_HOME/smoothcomp-scoring-stations/<profile>/autounattend.xml')
     args = ap.parse_args()
 
-    profile_dir = args.profile.expanduser().resolve()
-    profile = json.loads((profile_dir / 'profile.json').read_text(encoding='utf-8'))
+    shown = args.profile.expanduser()
+    profile_dir = shown.resolve()
+    profile_text = read_profile_file(profile_dir, shown, 'profile.json')
+    try:
+        profile = json.loads(profile_text)
+    except json.JSONDecodeError as e:
+        sys.exit(f'{shown / "profile.json"}: line {e.lineno} column {e.colno}: {e.msg}')
+    # Read before the secrets file is created, so a missing file stops the build with nothing written.
+    profile_files = {f: read_profile_file(profile_dir, shown, f) for f in PROFILE_FILES}
     missing = [k for k in REQUIRED if not profile.get(k)]
     if missing:
         sys.exit(f'profile.json is missing: {", ".join(missing)}')
@@ -111,7 +128,7 @@ def main():
     for f in SCRIPTS:
         blocks.append(embedded(f, (WINDOWS / f).read_text(encoding='utf-8')))
     for f in PROFILE_FILES:
-        blocks.append(embedded(f, (profile_dir / f).read_text(encoding='utf-8')))
+        blocks.append(embedded(f, profile_files[f]))
     # Optional organization logo, drawn on the station wallpaper.
     logo = profile_dir / 'logo.png'
     if logo.exists():
