@@ -12,7 +12,7 @@ Examples:
   ./build.py --profile profiles/example --forced-name SPARE-1 --edition home
   ./build.py --profile ~/Drive/org/stations-profile --output /media/usb/autounattend.xml
 """
-import argparse, base64, json, os, secrets, string, subprocess, sys, xml.dom.minidom
+import argparse, base64, csv, json, os, secrets, string, subprocess, sys, xml.dom.minidom
 from xml.sax.saxutils import escape
 from pathlib import Path
 
@@ -89,6 +89,39 @@ def read_profile_file(folder, shown, fname):
         sys.exit(f'{shown / fname} cannot be read: {getattr(e, "strerror", None) or e}')
 
 
+# The columns each list needs, as the station scripts read them (ConvertFrom-Csv -Delimiter ';').
+COLUMNS = {'roles.csv': ['name', 'label', 'launch', 'wifi'], 'stations.csv': ['serial_number', 'name']}
+
+
+def read_list(shown, fname, text, comments):
+    """Rows of a profile list, as dicts keyed by lower-case column; one line naming it and stopping if
+    its first line is not its header separated by semicolons. Excel's UTF-8 mark is ignored, and so are
+    blank lines and, where the station scripts skip them (comments), lines starting with '#'."""
+    lines = [(n, line) for n, line in enumerate(text.lstrip('\ufeff').splitlines(), 1)
+             if line.strip() and not (comments and line.startswith('#'))]
+    expected = ';'.join(COLUMNS[fname])
+    if not lines:
+        sys.exit(f'{shown / fname}: its first line must be {expected} (separated by semicolons); the file is empty')
+    rows = csv.reader([line for _, line in lines], delimiter=';')
+    header = [h.strip().lower() for h in next(rows)]
+    if any(c not in header for c in COLUMNS[fname]):
+        sys.exit(f'{shown / fname}: its first line must be {expected} (separated by semicolons), '
+                 f'not "{lines[0][1].strip()}"')
+    return [(n, dict(zip(header, (v.strip() for v in row)))) for (n, _), row in zip(lines[1:], rows)]
+
+
+def check_lists(shown, profile_files):
+    """Stop on one line if roles.csv or stations.csv is not written as the stations read it, or if
+    stations.csv gives a laptop a name roles.csv lacks (names compared in any case, as Windows does)."""
+    roles = read_list(shown, 'roles.csv', profile_files['roles.csv'], comments=False)
+    stations = read_list(shown, 'stations.csv', profile_files['stations.csv'], comments=True)
+    names = {row.get('name', '').lower() for _, row in roles}
+    unknown = [(n, row.get('name') or '') for n, row in stations if (row.get('name') or '').lower() not in names]
+    if unknown:
+        listed = ', '.join(f'line {n} "{name}"' for n, name in unknown)
+        sys.exit(f'{shown / "stations.csv"}: names absent from roles.csv: {listed}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--profile', type=Path, required=True, help='organization profile folder')
@@ -113,6 +146,7 @@ def main():
     edition = args.edition or str(profile['edition']).strip().lower()
     if edition not in EDITION_KEYS:
         sys.exit(f'{shown / "profile.json"}: edition "{profile["edition"]}" is not one of: {", ".join(EDITION_KEYS)}')
+    check_lists(shown, profile_files)
     name = profile_dir.name
     sec = read_secrets(CONFIG_HOME / f'{name}.secrets.env')
     output = args.output or CACHE_HOME / name / 'autounattend.xml'
