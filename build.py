@@ -96,9 +96,15 @@ COLUMNS = {'roles.csv': ['name', 'label', 'launch', 'wifi'], 'stations.csv': ['s
 def read_list(shown, fname, text, comments):
     """Rows of a profile list, as dicts keyed by lower-case column; one line naming it and stopping if
     its first line is not its header separated by semicolons. Excel's UTF-8 mark is ignored, and so are
-    blank lines and, where the station scripts skip them (comments), lines starting with '#'."""
+    blank lines and, where the station scripts skip them (comments), lines starting with '#'.
+    Below the header, such a list also leaves out a comment indented with spaces and a row with
+    nothing in it (';', as a spreadsheet saves a cleared row): they match no laptop. Above it, an
+    indented '#' line stays the first line, as the stations read it as their header."""
     lines = [(n, line) for n, line in enumerate(text.lstrip('\ufeff').splitlines(), 1)
              if line.strip() and not (comments and line.startswith('#'))]
+    if comments and lines:
+        lines[1:] = [(n, line) for n, line in lines[1:]
+                     if not line.lstrip().startswith('#') and line.replace(';', '').strip()]
     expected = ';'.join(COLUMNS[fname])
     if not lines:
         sys.exit(f'{shown / fname}: its first line must be {expected} (separated by semicolons); the file is empty')

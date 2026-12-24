@@ -65,7 +65,8 @@ A profile is a folder, kept **outside** this repository (it is the organization'
   (new, borrowed) shows a role chooser at its first sign-in: the volunteer touches the station it
   becomes, the PC restarts with that name. `build.py` stops, writing nothing, if either list is
   not separated by semicolons with its header first, or if `stations.csv` names a station
-  `roles.csv` lacks;
+  `roles.csv` lacks (a cleared row, `;`, or a `#` comment, indented or not, below the header
+  names none);
 - `logo.png` (optional, under 200 kB) — drawn on the station wallpaper.
 
 Every station gets the same software (Firefox, Smoothcomp Scoreboard, Action1): any laptop can
