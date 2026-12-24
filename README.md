@@ -62,7 +62,9 @@ A profile is a folder, kept **outside** this repository (it is the organization'
   file; a network no role names (setup hotspot, office) goes on every station;
 - `stations.csv` — `serial_number;name`: which laptop gets which name. A laptop that is not listed
   (new, borrowed) shows a role chooser at its first sign-in: the volunteer touches the station it
-  becomes, the PC restarts with that name;
+  becomes, the PC restarts with that name. `build.py` stops, writing nothing, if either list is
+  not separated by semicolons with its header first, or if `stations.csv` names a station
+  `roles.csv` lacks;
 - `logo.png` (optional, under 200 kB) — drawn on the station wallpaper.
 
 Every station gets the same software (Firefox, Smoothcomp Scoreboard, Action1): any laptop can
