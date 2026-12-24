@@ -9,6 +9,10 @@ routing:
     issue: [product-owner, tester, developer]
 # Each role's autonomy unless it sets its own: cautious, normal or enterprising; the merge keeps merge: {autonomy: …}. https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/autonomy.md#what-each-level-changes
 autonomy: normal
+# Normal: the line's fix of a reproduced bug merges with no label once its
+# checks are green and the reviewer read its head; features and tasks still
+# wait for the owner's workline:accepted. A revert sends that kind back.
+merge: {autonomy: normal}
 roles:
   tester:
     settings:
