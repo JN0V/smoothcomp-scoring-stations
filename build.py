@@ -13,6 +13,7 @@ Examples:
   ./build.py --profile ~/Drive/org/stations-profile --output /media/usb/autounattend.xml
 """
 import argparse, base64, json, os, secrets, string, subprocess, sys, xml.dom.minidom
+from xml.sax.saxutils import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -150,7 +151,9 @@ def main():
         blocks.append(embedded(fname, json.dumps(data, ensure_ascii=False, indent=2) + chr(10)))
 
     xml_text = (WINDOWS / 'autounattend.template.xml').read_text(encoding='utf-8')
-    for key, value in {
+    # The profile's values are text: each goes in its XML form ("&" as "&amp;", "<" as "&lt;"),
+    # which Windows Setup reads back as written. The embedded files are XML already.
+    fields = {key: escape(str(value)) for key, value in {
         '{{UI_LANGUAGE}}': profile['windows_ui_language'],
         '{{INPUT_LOCALE}}': profile['input_locale'],
         '{{TIMEZONE}}': profile['timezone'],
@@ -160,8 +163,9 @@ def main():
         '{{STATION_ACCOUNT}}': profile['station_account'],
         '{{ADMIN_PASSWORD_B64}}': unattend_password(sec['ADMIN_PASSWORD']),
         '{{EMPTY_PASSWORD_B64}}': unattend_password(''),
-        '{{EXTENSIONS}}': '\n'.join(blocks),
-    }.items():
+    }.items()}
+    fields['{{EXTENSIONS}}'] = '\n'.join(blocks)
+    for key, value in fields.items():
         xml_text = xml_text.replace(key, value)
     if '{{' in xml_text:
         sys.exit('A {{...}} field was left unfilled.')
