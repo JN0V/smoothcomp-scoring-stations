@@ -260,7 +260,7 @@ def main():
     lang = profile['language'] if profile['language'] in TEXT else 'en'
     t = TEXT[lang]
     s = json.loads((ROOT / 'windows' / 'strings.json').read_text(encoding='utf-8'))[lang]
-    with open(prof_dir / 'roles.csv', encoding='utf-8') as f:
+    with open(prof_dir / 'roles.csv', encoding='utf-8-sig', newline='') as f:
         roles = list(csv.DictReader(f, delimiter=';'))
     # Setup Wi-Fi: a network that no role names. Only its name is read.
     named = {n.strip() for r in roles for n in (r.get('wifi') or '').split(',')}
