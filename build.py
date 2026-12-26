@@ -116,10 +116,24 @@ def read_list(shown, fname, text, comments):
     return [(n, dict(zip(header, (v.strip() for v in row)))) for (n, _), row in zip(lines[1:], rows)]
 
 
+# A name Windows can give a PC: 1 to 15 letters, digits or hyphens, not digits only.
+NAME_RULE = '1 to 15 letters, digits or hyphens, not digits only'
+NAME_CHARS = set(string.ascii_letters + string.digits + '-')
+
+
+def computer_name_ok(name):
+    return 1 <= len(name) <= 15 and set(name) <= NAME_CHARS and not name.isdigit()
+
+
 def check_lists(shown, profile_files):
-    """Stop on one line if roles.csv or stations.csv is not written as the stations read it, or if
-    stations.csv gives a laptop a name roles.csv lacks (names compared in any case, as Windows does)."""
+    """Stop on one line if roles.csv or stations.csv is not written as the stations read it, if
+    roles.csv names a station Windows cannot give a PC, or if stations.csv gives a laptop a name
+    roles.csv lacks (names compared in any case, as Windows does)."""
     roles = read_list(shown, 'roles.csv', profile_files['roles.csv'], comments=False)
+    wrong = [(n, row.get('name') or '') for n, row in roles if not computer_name_ok(row.get('name') or '')]
+    if wrong:
+        listed = ', '.join(f'line {n} "{name}"' for n, name in wrong)
+        sys.exit(f'{shown / "roles.csv"}: names Windows cannot give a PC ({NAME_RULE}): {listed}')
     stations = read_list(shown, 'stations.csv', profile_files['stations.csv'], comments=True)
     names = {row.get('name', '').lower() for _, row in roles}
     unknown = [(n, row.get('name') or '') for n, row in stations if (row.get('name') or '').lower() not in names]
@@ -153,6 +167,8 @@ def main():
     if edition not in EDITION_KEYS:
         sys.exit(f'{shown / "profile.json"}: edition "{profile["edition"]}" is not one of: {", ".join(EDITION_KEYS)}')
     check_lists(shown, profile_files)
+    if args.forced_name and not computer_name_ok(args.forced_name):
+        sys.exit(f'--forced-name "{args.forced_name}": Windows cannot give a PC this name ({NAME_RULE})')
     name = profile_dir.name
     sec = read_secrets(CONFIG_HOME / f'{name}.secrets.env')
     output = args.output or CACHE_HOME / name / 'autounattend.xml'
