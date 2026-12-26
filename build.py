@@ -113,7 +113,20 @@ def read_list(shown, fname, text, comments):
     if any(c not in header for c in COLUMNS[fname]):
         sys.exit(f'{shown / fname}: its first line must be {expected} (separated by semicolons), '
                  f'not "{lines[0][1].strip()}"')
-    return [(n, dict(zip(header, (v.strip() for v in row)))) for (n, _), row in zip(lines[1:], rows)]
+    # The name is kept as written: the station compares and renames with it, blanks included.
+    return [(n, {h: v if h == 'name' else v.strip() for h, v in zip(header, row)})
+            for (n, _), row in zip(lines[1:], rows)]
+
+
+def blank_around_name(shown, fname, rows):
+    """Stop on one line if a name has a blank (space, tab, non-breaking space...) before or after it:
+    the station reads the name with it, no PC name holds one, so it would rename at every boot."""
+    blanked = [(n, row.get('name') or '') for n, row in rows
+               if (row.get('name') or '').strip() and (row.get('name') or '') != (row.get('name') or '').strip()]
+    if blanked:
+        listed = ', '.join(f'line {n} "{name}"' for n, name in blanked)
+        sys.exit(f'{shown / fname}: names with a space, a tab or another blank before or after them '
+                 f'(the station would rename itself at every boot): {listed}')
 
 
 # A name Windows can give a PC: 1 to 15 letters, digits or hyphens, not digits only.
@@ -130,14 +143,16 @@ def check_lists(shown, profile_files):
     roles.csv names a station Windows cannot give a PC, or if stations.csv gives a laptop a name
     roles.csv lacks (names compared in any case, as Windows does)."""
     roles = read_list(shown, 'roles.csv', profile_files['roles.csv'], comments=False)
+    blank_around_name(shown, 'roles.csv', roles)
     # A row a person cleared in a spreadsheet (';;;') names no station: it builds, as it did before
     # this check and as in stations.csv.
     wrong = [(n, row.get('name') or '') for n, row in roles
-             if any(v for v in row.values() if v) and not computer_name_ok(row.get('name') or '')]
+             if any(v.strip() for v in row.values() if v) and not computer_name_ok(row.get('name') or '')]
     if wrong:
         listed = ', '.join(f'line {n} "{name}"' for n, name in wrong)
         sys.exit(f'{shown / "roles.csv"}: names Windows cannot give a PC ({NAME_RULE}): {listed}')
     stations = read_list(shown, 'stations.csv', profile_files['stations.csv'], comments=True)
+    blank_around_name(shown, 'stations.csv', stations)
     names = {row.get('name', '').lower() for _, row in roles}
     unknown = [(n, row.get('name') or '') for n, row in stations if (row.get('name') or '').lower() not in names]
     if unknown:
