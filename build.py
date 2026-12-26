@@ -130,7 +130,10 @@ def check_lists(shown, profile_files):
     roles.csv names a station Windows cannot give a PC, or if stations.csv gives a laptop a name
     roles.csv lacks (names compared in any case, as Windows does)."""
     roles = read_list(shown, 'roles.csv', profile_files['roles.csv'], comments=False)
-    wrong = [(n, row.get('name') or '') for n, row in roles if not computer_name_ok(row.get('name') or '')]
+    # A row a person cleared in a spreadsheet (';;;') names no station: it builds, as it did before
+    # this check and as in stations.csv.
+    wrong = [(n, row.get('name') or '') for n, row in roles
+             if any(v for v in row.values() if v) and not computer_name_ok(row.get('name') or '')]
     if wrong:
         listed = ', '.join(f'line {n} "{name}"' for n, name in wrong)
         sys.exit(f'{shown / "roles.csv"}: names Windows cannot give a PC ({NAME_RULE}): {listed}')
