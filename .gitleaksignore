@@ -1,2 +1,4 @@
 # Microsoft's public generic key for Windows Pro, the same as in build.py: it activates nothing.
 tests/test_profile_edition.py:generic-api-key:4
+# A made-up password, letters and digits in order, that a test of #44 writes in its own secrets file.
+tests/test_wifi_keys.py:generic-api-key:17
