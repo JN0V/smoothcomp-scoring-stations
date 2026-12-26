@@ -79,7 +79,8 @@ Secrets live in `$XDG_CONFIG_HOME/smoothcomp-scoring-stations/<profile>.secrets.
 (administrator password, Action1 install link, Wi-Fi). `build.py` creates the file with a
 random administrator password on first use. It still builds when a Wi-Fi network named in
 `roles.csv` has no `WIFI=` line there (compared in any case), but ends with a `Warning:` line,
-on the error output, listing those networks: on site, a station cannot join them.
+on the error output, listing those networks: on site, a station does not join them by itself;
+only a person who knows the key can pick one on the setup screen.
 
 ```bash
 ./build.py --profile ~/path/to/profile --forced-name SPARE-1                  # test PC

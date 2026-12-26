@@ -280,6 +280,9 @@ def main():
     # a network of its role without its key, and nobody there can add one.
     unkeyed = wifi_without_key(roles, config['wifi'])
     if unkeyed:
+        # stdout is block-buffered when piped: flush it so that the warning follows the summary
+        # also when both outputs go to one file (2>&1 | tee log).
+        sys.stdout.flush()
         print(f'Warning: roles.csv names Wi-Fi networks with no key in {secrets_file}: {", ".join(unkeyed)}',
               file=sys.stderr)
 
