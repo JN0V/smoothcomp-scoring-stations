@@ -158,6 +158,21 @@ def check_lists(shown, profile_files):
     if unknown:
         listed = ', '.join(f'line {n} "{name}"' for n, name in unknown)
         sys.exit(f'{shown / "stations.csv"}: names absent from roles.csv: {listed}')
+    return roles
+
+
+def wifi_without_key(roles, wifi):
+    """Wi-Fi networks roles.csv names that have no WIFI= line in the secrets, each once, in the order
+    roles.csv first names them. Names are compared as windows/station-setup.ps1 does: the cell split
+    on commas, spaces around trimmed, case ignored; '*' and an empty cell name no network."""
+    keyed = {n['ssid'].lower() for n in wifi}
+    missing = {}
+    for _, row in roles:
+        for net in (row.get('wifi') or '').split(','):
+            net = net.strip()
+            if net and net != '*' and net.lower() not in keyed:
+                missing.setdefault(net.lower(), net)
+    return list(missing.values())
 
 
 def main():
@@ -184,11 +199,12 @@ def main():
     edition = args.edition or str(profile['edition']).strip().lower()
     if edition not in EDITION_KEYS:
         sys.exit(f'{shown / "profile.json"}: edition "{profile["edition"]}" is not one of: {", ".join(EDITION_KEYS)}')
-    check_lists(shown, profile_files)
+    roles = check_lists(shown, profile_files)
     if args.forced_name and not computer_name_ok(args.forced_name):
         sys.exit(f'--forced-name "{args.forced_name}": Windows cannot give a PC this name ({NAME_RULE})')
     name = profile_dir.name
-    sec = read_secrets(CONFIG_HOME / f'{name}.secrets.env')
+    secrets_file = CONFIG_HOME / f'{name}.secrets.env'
+    sec = read_secrets(secrets_file)
     output = args.output or CACHE_HOME / name / 'autounattend.xml'
 
     public = {k: profile[k] for k in ('organization', 'language', 'station_account', 'default_start_url')}
@@ -260,6 +276,12 @@ def main():
           f'name {"forced to " + args.forced_name if args.forced_name else "from stations.csv"}, '
           f'Action1 {"configured" if config["action1_url"] else "not configured"}, '
           f'Wi-Fi {", ".join(n["ssid"] for n in config["wifi"]) or "none"}')
+    # A warning, not a stop: a first test build has no Wi-Fi key yet. On site a station cannot join
+    # a network of its role without its key, and nobody there can add one.
+    unkeyed = wifi_without_key(roles, config['wifi'])
+    if unkeyed:
+        print(f'Warning: roles.csv names Wi-Fi networks with no key in {secrets_file}: {", ".join(unkeyed)}',
+              file=sys.stderr)
 
 
 if __name__ == '__main__':
