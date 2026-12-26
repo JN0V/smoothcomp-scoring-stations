@@ -58,7 +58,8 @@ A profile is a folder, kept **outside** this repository (it is the organization'
 - `roles.csv` — `name;label;launch;wifi`: one line per station. The computer name *is* the role
   (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…), so it is 1 to 15 letters, digits or hyphens, not digits
   only: `build.py` stops, writing nothing, on a name Windows cannot give a PC (in `roles.csv` or
-  `--forced-name`; a cleared row, `;;;`, names none). `launch` is `scoreboard` (Smoothcomp Scoreboard; the sound goes to the TV at full volume), `browser`
+  `--forced-name`; a cleared row, `;;;`, names none), or on a space, a tab or another blank before
+  or after a name in `roles.csv` or `stations.csv` (the station reads it as written). `launch` is `scoreboard` (Smoothcomp Scoreboard; the sound goes to the TV at full volume), `browser`
   (Firefox), `display` (today's "current matches" TV view, full screen) or `none`.
   `wifi` lists the role's Wi-Fi networks (SSIDs separated by commas, `*` for all, e.g. spares):
   at a competition each area and the displays have their own network. Keys are in the secrets
