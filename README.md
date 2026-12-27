@@ -55,6 +55,8 @@ A profile is a folder, kept **outside** this repository (it is the organization'
 
 - `profile.json` — organization name, language of the on-screen messages, Windows UI
   language, keyboard, time zone, Windows edition, account names, default start page;
+  `language` is `en` or `fr`, in lower case (a language of `windows/strings.json`): `build.py`
+  stops, writing nothing, on any other value, `fr-FR` or `FR` included;
 - `roles.csv` — `name;label;launch;wifi`: one line per station. The computer name *is* the role
   (`SANDA1-H`, `TAOLU2-H`, `DISPLAY-1`…), so it is 1 to 15 letters, digits or hyphens, not digits
   only: `build.py` stops, writing nothing, on a name Windows cannot give a PC (in `roles.csv` or

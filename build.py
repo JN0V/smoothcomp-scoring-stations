@@ -199,6 +199,11 @@ def main():
     edition = args.edition or str(profile['edition']).strip().lower()
     if edition not in EDITION_KEYS:
         sys.exit(f'{shown / "profile.json"}: edition "{profile["edition"]}" is not one of: {", ".join(EDITION_KEYS)}')
+    # The languages the stations have messages for: the top-level keys of windows/strings.json,
+    # the value written exactly as the key.
+    languages = list(json.loads((WINDOWS / 'strings.json').read_text(encoding='utf-8')))
+    if profile['language'] not in languages:
+        sys.exit(f'{shown / "profile.json"}: language "{profile["language"]}" is not one of: {", ".join(languages)}')
     roles = check_lists(shown, profile_files)
     if args.forced_name and not computer_name_ok(args.forced_name):
         sys.exit(f'--forced-name "{args.forced_name}": Windows cannot give a PC this name ({NAME_RULE})')
