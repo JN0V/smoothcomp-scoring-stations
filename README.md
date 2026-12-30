@@ -1,7 +1,7 @@
 <!-- workline
 sources: [build.py, release.py, windows/station-setup.ps1, windows/session-start.ps1, windows/role-agent.ps1, profiles/example/profile.json, windows/set-event.ps1, tools/volunteer_guide.py]
 checked: 2e42e76
-judged-in-parts: 5166996
+judged-in-parts: 0a289e7
 -->
 # smoothcomp-scoring-stations
 
